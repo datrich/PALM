@@ -1,0 +1,58 @@
+{
+  "ghi_chu": "Anh xa nhiem vu / vat cua ta -> nut do thi tri thuc TaskGrasp (kb2_task_wn_noi: 56 nhiem vu chuoi thuong, lop vat WordNet). Chi anh xa khi co tuong ung ro; cap gan dung nam trong 'approx' (de phan tich rieng tap chinh xac). Vat khong co trong ontology de trong (khong gan vao lop cha). HOT3D khong co nhiem vu -> 'pick up'; ARCTIC grab -> 'pick up'.",
+  "task": {
+    "taco/brush": "brush",
+    "taco/cut": "cut",
+    "taco/dust": "dust",
+    "taco/empty": "pour",
+    "taco/hit": "hammer",
+    "taco/pour in some": "pour",
+    "taco/put in": "pick up",
+    "taco/put out": "pick up",
+    "taco/scrape off": "scrape",
+    "taco/screw": "screw",
+    "taco/skim off": "skim",
+    "taco/stir": "stir",
+    "taco/stir-fry": "saute",
+    "arctic/arctic_grab": "pick up",
+    "arctic/arctic_use": "open",
+    "hot3d": "pick up"
+  },
+  "object": {
+    "taco/bowl": "bowl.n.03",
+    "taco/brush": "brush.n.02",
+    "taco/cup": "cup.n.01",
+    "taco/hammer": "hammer.n.02",
+    "taco/kettle": "pitcher.n.02",
+    "taco/knife": "knife.n.01",
+    "taco/pan": "pan.n.01",
+    "taco/roller": "paint_roller.n.01",
+    "taco/screwdriver": "screwdriver.n.01",
+    "taco/spatula": "spatula.n.01",
+    "taco/spoon": "spoon.n.01",
+    "taco/teapot": "pitcher.n.02",
+    "hot3d/bottle_bbq": "bottle.n.01",
+    "hot3d/bottle_mustard": "bottle.n.01",
+    "hot3d/bottle_ranch": "bottle.n.01",
+    "hot3d/bowl": "bowl.n.03",
+    "hot3d/coffee_pot": "pitcher.n.02",
+    "hot3d/flask": "bottle.n.01",
+    "hot3d/mug_patterned": "mug.n.04",
+    "hot3d/mug_white": "mug.n.04",
+    "hot3d/potato_masher": "masher.n.02",
+    "hot3d/spatula_red": "spatula.n.01",
+    "hot3d/spoon_wooden": "wooden_spoon.n.02",
+    "hot3d/vase": "vase.n.01",
+    "arctic/ketchup": "bottle.n.01",
+    "arctic/scissors": "scissors.n.01"
+  },
+  "approx": [
+    "taco/empty", "taco/put in", "taco/put out", "taco/stir-fry", "arctic/arctic_use", "arctic/arctic_grab", "hot3d",
+    "taco/kettle", "taco/teapot", "taco/roller", "hot3d/coffee_pot", "hot3d/flask", "arctic/ketchup"
+  ],
+  "khong_anh_xa": {
+    "taco": ["measure", "smear", "box", "eraser", "glue gun", "helmet", "plate", "ruler", "toy"],
+    "arctic": ["box", "capsulemachine", "espressomachine", "laptop", "microwave", "mixer", "notebook", "phone", "waffleiron"],
+    "hot3d": ["aria_small", "birdhouse_toy", "can_parmesan", "can_soup", "can_tomato_sauce", "carton_milk", "carton_oj", "cellphone", "dino_toy", "dumbbell_5lb", "dvd_remote", "food_vegetables", "food_waffles", "holder_black", "holder_gray", "keyboard", "mouse", "plate_bamboo", "puzzle_toy", "whiteboard_eraser", "whiteboard_marker"]
+  }
+}

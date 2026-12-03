@@ -1,0 +1,40 @@
+[workspace]
+name = "palm_rig"
+description = "Eight-camera Raspberry Pi capture rig for PALM: live view, calibration, synchronization check, 3-D hands"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+platforms = ["win-64"]
+requires-pixi = ">=0.68.0"
+
+[dependencies]
+ros-jazzy-ros-base = "*"
+ros-jazzy-ros2cli = "*"
+ros-jazzy-rmw-fastrtps-cpp = "*"
+ros-jazzy-sensor-msgs = "*"
+ros-jazzy-std-msgs = "*"
+numpy = "*"
+pyyaml = "*"
+pyside6 = "*"
+py-opencv = ">=5.0.0,<6"
+# 3-D hand skeleton viewer (pi-cams, key H)
+pyqtgraph = "*"
+pyopengl = "*"
+
+[activation.env]
+ROS_DOMAIN_ID = "0"
+ROS_DISTRO = "jazzy"
+KMP_DUPLICATE_LIB_OK = "TRUE"
+
+[tasks]
+# 4 x 2 live grid of the eight Pi cameras (camera_ros on pi1..pi4, FastDDS on the wired 192.168.1.x network);
+# add "-- --start" to (re)start the cameras on the Pis, see tools/pi_cams.py for calibration / extrinsics / hands
+pi-cams = { cmd = "python tools\\pi_cams.py", description = "Live view, calibration and 3-D hands of the 8 Pi cameras" }
+
+[pypi-dependencies]
+# hand / elbow landmarks (MediaPipe Tasks) for pi-cams (key H)
+mediapipe = ">=1.2.0"
+# MediaPipe models converted to ONNX (tools/mp_to_onnx.py) on the GPU (MediaPipe for Windows has no GPU path)
+onnxruntime-gpu = { version = ">=1.31", extras = ["cuda", "cudnn"] }
+
+# mediapipe pulls opencv-contrib-python (pip) over the conda cv2; the Tasks API does not need it
+[pypi-options.dependency-overrides]
+opencv-contrib-python = { version = "*", env-markers = "sys_platform == 'never'" }

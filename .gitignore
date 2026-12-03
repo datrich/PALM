@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.tmp
+*.tmp.npz
+.ipynb_checkpoints/
+.pixi/
+
+# outputs of the example and of local runs
+examples/_out/
+recordings/
+data/palm_grasp/analytic/
+data/palm_grasp/m_runs/
+
+# never commit the MANO model files or raw datasets
+**/MANO_*.pkl
+**/mano_v1_2/
+datasets/

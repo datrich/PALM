@@ -1,0 +1,9 @@
+dataset,seq,key,object,name,role,verb,hand,start,end,duration_s,grasp,moved,move_cm,rot_deg,other_hand,other_object,task_2_tay,frac_thumb,frac_index,frac_middle,frac_ring,frac_pinky,frac_palm
+taco,"(brush, brush, teapot)/20231006_217",brush__brush__teapot__20231006_217,taco/075,teapot (075),target,brush,left,24,119,3.17,precision,True,8.9,62.2,ranh,,False,1.0,1.0,0.23,0.0,0.0,0.0
+taco,"(dust, roller, pan)/20231019_068",dust__roller__pan__20231019_068,taco/116,roller (116),tool,dust,right,4,115,3.7,power,True,14.1,132.8,cam vat khac,pan (084),True,0.91,0.99,0.73,0.71,0.67,0.14
+taco,"(dust, roller, pan)/20231019_068",dust__roller__pan__20231019_068,taco/084,pan (084),target,dust,left,7,107,3.33,power,True,12.1,42.5,cam vat khac,roller (116),True,0.41,1.0,0.63,0.41,0.33,1.0
+taco,"(measure, ruler, toy)/20231102_075",measure__ruler__toy__20231102_075,taco/140,ruler (140),tool,measure,right,31,86,1.83,power,True,19.4,23.1,ranh,,False,0.98,0.87,0.96,0.98,0.98,0.0
+taco,"(measure, ruler, toy)/20231102_075",measure__ruler__toy__20231102_075,taco/082,toy (082),target,measure,left,63,93,1.0,khac,True,5.8,41.8,cam vat khac,ruler (140),False,0.3,1.0,1.0,1.0,0.97,0.07
+taco,"(put out, spoon, plate)/20231024_090",put_out__spoon__plate__20231024_090,taco/019,plate (019),target,put out,left,26,122,3.2,power,True,10.0,21.0,ranh,,False,0.99,0.99,0.95,0.86,0.0,0.0
+taco,"(screw, screwdriver, box)/20231102_009",screw__screwdriver__box__20231102_009,taco/058,screwdriver (058),tool,screw,right,56,133,2.57,precision,True,24.2,65.0,cam vat khac,box (103),True,0.99,0.86,0.77,0.22,0.0,0.01
+taco,"(screw, screwdriver, box)/20231102_009",screw__screwdriver__box__20231102_009,taco/103,box (103),target,screw,left,35,143,3.6,power,True,17.5,64.4,cam vat khac,screwdriver (058),True,0.99,1.0,0.9,0.76,0.0,0.0

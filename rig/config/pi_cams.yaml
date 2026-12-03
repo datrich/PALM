@@ -1,0 +1,56 @@
+# Cau hinh chung cho 8 camera Raspberry Pi (camera_ros tren pi1..pi4). Doc boi tools/pi_cams.py.
+# Ten khoa trong `controls` = ten control libcamera = ten tham so ROS cua camera_ros.
+# Camera Module v2 (IMX219) lay net co dinh: khong co AfMode/LensPosition, chinh net bang cach van ong kinh.
+#
+# Gia tri chon ngay 2026-10-27 duoi den phong lab (~140 lux, ~3900 K). Khi do AE tu dong chon
+# phoi sang 33 ms + gain ~2.9 (nhoe khi tay chuyen dong); AWB tu dong cua 8 camera cho R 1.27-1.32, B 1.85-1.94.
+# Anh gui di. Moi do phan giai deu thu nho tu sensor mode 1640x1232 (toan bo FOV): doi do phan giai KHONG doi goc
+# nhin. 1280x960 q80 ~160 KB/khung = ~39 Mb/s moi camera, 2 camera ~78 Mb/s, 8 camera ~310 Mb/s (PC can link 1 Gb/s).
+# Tu 2026-11-01 ca 4 Pi + PC deu 1 Gb/s (truoc do pi2/pi4 chi 100 Mb/s do cap).
+size: [1280, 960]
+jpeg_quality: 80
+# Gioi han toc do gui moi camera (Mb/s, flow controller FastDDS). Khi dong bo khung, 8 camera xa khung cung luc:
+# ~1.3 MB don vao cong PC trong 1-2 ms -> switch tran dem, mat manh IP, mat ca khung (2026-11-01: 0 fps ca 8 camera).
+# 100 Mb/s: khung 160 KB dan ra ~13 ms (tre them toi da ~13 ms), 8 camera <= 800 Mb/s. 0 = tat (gui ngay).
+pace_mbps: 100
+controls:
+  ExposureTime: 10000     # us, thu cong. Boi so 10 ms -> khong soc sang voi den dien 50 Hz. Ngan hon = it nhoe, toi hon
+  AnalogueGain: 8.0       # 1.0 .. 10.67. Lon hon = sang hon, nhieu hat hon
+  AwbEnable: false        # tat can bang trang tu dong
+  ColourGains: [1.30, 1.89]   # [do, xanh duong] co dinh = trung vi AWB tu dong cua 8 camera
+  FrameDurationLimits: [33333, 33333]   # 30 fps co dinh
+  Brightness: 0.0
+  Contrast: 1.0
+  Saturation: 1.0
+  Sharpness: 1.0
+# Dong bo khung hinh giua 8 camera (libcamera rpi.sync, tham so SyncMode cua camera_ros): camera `server` phat
+# thoi diem khung hinh cua no qua multicast, 7 camera con lai chinh do dai khung de chup cung luc. Can dong ho
+# 4 Pi khop nhau (PTP: tools/pi_sync_setup.sh), vi thoi diem so sanh la gio he thong cua tung Pi.
+frame_sync:
+  enabled: true
+  server: pi1/cam0
+# Bang ChArUco cho calibrate noi (phim C trong cua so xem). In 100 % ("actual size") len giay mo,
+# do lai bang thuoc cap roi ghi so do that vao day: in lech 1 % thi tieu cu cung lech 1 %.
+charuco:
+  squares: [5, 7]         # so o theo x (cot), y (hang). Bang da in la 5 cot x 7 hang (A4 doc, 170 x 238 mm);
+                          # [7, 5] danh so marker khac -> thay du marker nhung khong ra goc nao
+  square_m: 0.034         # canh o ban co (m)
+  marker_m: 0.026         # canh marker ArUco (m)
+  dictionary: DICT_4X4_50
+
+# Khoi cube AprilTag do trong viewer (phim T, tools/pi_cube.py). Do bang thuoc cap va sua neu khac.
+cube:
+  dictionary: DICT_APRILTAG_36h11
+  edge_m: 0.060           # canh cube
+  tag_m: 0.040            # canh NGOAI vien den cua tag (khong tinh le trang)
+  printed: opencv         # cube lab: kiem tra tren anh chup 2026-10-28 (tag 0 dung thang khi chu ID o duoi). In tu anh
+                          # AprilRobotics/apriltag-imgs thi dat official (OpenCV danh goc xoay 180 do so voi anh do)
+  # He cube: goc o tam cube, z huong len nap. normal = truc ma mat co tag huong ra, up = truc ma mep tren cua tag
+  # (mep tren khi xem anh tag dung chieu, chu "tag36h11 - ID" nam o mep duoi) chi toi. Xac nhan 2026-10-28 tu anh
+  # chup: 0-3 nguoc chieu kim dong ho nhin tu tren, chu ID cua tag 4 nam phia tag 0. Viewer van so bo cuc do duoc (phim L).
+  faces:
+    - {normal: +x, up: +z, tags: [{id: 0}]}
+    - {normal: +y, up: +z, tags: [{id: 1}]}
+    - {normal: -x, up: +z, tags: [{id: 2}]}
+    - {normal: -y, up: +z, tags: [{id: 3}]}
+    - {normal: +z, up: -x, tags: [{id: 4}]}     # mep tren tag 4 huong ve phia tag 2

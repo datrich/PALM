@@ -1,0 +1,23 @@
+# Core: contact importance (D + GWS), M + hand, jaw selection, analytic check, examples/check_taco_samples.py
+# (tested with Python 3.12.10)
+numpy>=2.5
+scipy>=1.18
+pandas>=3.1
+torch>=2.11
+trimesh>=5.2
+pillow>=13.0
+pyyaml
+matplotlib>=3.11
+viser>=1.1            # interactive viewers (palm/grasp/viewer.py, palm/contact/viewer.py)
+
+# Optional, by part of the pipeline (install when you run that part):
+# data preparation from TACO / HOT3D / ARCTIC (run_contacts.py, one_hand.py, export_tws.py, contactsim/):
+#   mujoco>=4.0  mujoco-warp  warp-lang  coacd  fast-simplification  smplx  pyarrow
+#   + the MANO hand model files (register at https://mano.is.tue.mpg.de; not redistributed here)
+# stage-2 contact on perceived clouds (palm/contact/run_contact.py):  open3d
+# stage-1 perception (palm/sim/): opencv-python, transformers (Grounding DINO), sam2, ultralytics (YOLO), WiLoR,
+#   FoundationPose (+ nvdiffrast, kornia), psutil
+# Isaac Sim replay and rendering (tws/sim_isaac.py, tws/sim_replay.py, tws/replay_video.py, palm/sim/render_isaac.py):
+#   NVIDIA Isaac Sim 6.0.1 + Robotiq Isaac Sim assets (https://github.com/robotiq/isaacsim_assets), imageio-ffmpeg
+# published baselines (tws/ext_*.py, tws/vrb_prep.py, tws/aff/): the original repositories of OpenAD,
+#   3D AffordanceNet, ContactGen, GCNGrasp and VRB, plus scikit-learn, torchvision, networkx
