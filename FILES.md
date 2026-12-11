@@ -46,6 +46,15 @@ Ký hiệu thường gặp:
 │   │   ├── fp_multi.py          FoundationPose đa camera theo lô (một lần render + refine cho cả 4 camera)
 │   │   ├── fp_env.py            Đường dẫn dữ liệu / repo ngoài (FoundationPose, WiLoR) dùng chung Linux và Windows
 │   │   ├── eval_contact.py      Độ chính xác quan hệ tay–vật lúc chạm từ kết quả giai đoạn 1
+│   │   ├── qa_render.py         Kiểm tra hình học ảnh render: chiếu ngược độ sâu trong mask vật tới lưới GT (< 1 mm khi đúng)
+│   │   ├── agg_tid.py           Tổng hợp nhận diện vật đích (đúng, GT có trong giả thuyết, nhầm vật nhiễu), KTC bootstrap theo đoạn
+│   │   ├── agg_rel.py           Chấm pose vật so với vị trí ban đầu: ADD(-S)-rel, tâm, góc; khung đang di chuyển; dev / test
+│   │   ├── agg_objpose.py       Tổng hợp pose vật tuyệt đối theo mục tiêu G1 / G2 (so cặp lượt B với lượt A)
+│   │   ├── rescore_objpose.py   Chấm lại pose vật với phép đo đối xứng hình học đầy đủ hơn, không chạy lại bám pose
+│   │   ├── compare_runs.py      So cặp hai lượt đánh giá pose vật trên cùng các khung (dùng để chọn cấu hình)
+│   │   ├── coverage.py          Độ phủ bề mặt vật của 4 camera (theo hình học và theo point cloud D435)
+│   │   ├── check_filter_depth.py  Kiểm lọc độ sâu theo lô của fp_multi trùng với bản gốc của FoundationPose
+│   │   ├── hot3d_scene_objs.py  Pose mọi vật HOT3D trong chuỗi, dùng để ước lượng mặt bàn thật khi đặt cảnh
 │   │   └── win/                 Chạy FoundationPose / WiLoR native trên Windows
 │   │       ├── mycpp.py         Thay module C++ mycpp của FoundationPose (gom cụm pose) bằng Python
 │   │       ├── patch_fp_win.py  Vá bản sao FoundationPose để chạy trên Windows
@@ -180,7 +189,18 @@ Ký hiệu thường gặp:
 │       ├── m_hand_pred_f{0,1,2}.npz     Dự đoán gốc của M + hand cho các đoạn mẫu (tên, hash điểm, heat 3 kênh)
 │       └── analytic_f{0,1,2}.jsonl      Kết quả gốc của chọn má kẹp + kiểm tra giải tích (C0 / C1, 3 gripper)
 │
+├── results/
+│   └── stage1_d435/             Bảng kết quả cuối của giai đoạn 1 với rig 4×D435 mô phỏng (01/12/2026)
+│       ├── clips_rig2_d3.json   145 đoạn: chia dev / test, cách đặt cảnh lên bàn, vật nhiễu
+│       ├── eval_obj/agg_maskfix_{A,B}_{dev,test,all}.json  Pose vật so với vị trí ban đầu, theo lượt và nguồn mask
+│       ├── eval_obj/contact_all_*.json   Tham khảo cho giai đoạn 2: sai số và F1 tiếp xúc tay–vật
+│       ├── eval_obj/sym_geo.json         Đối xứng hình học của từng lưới (dùng cho ADD-S)
+│       ├── target_id/agg_maskfix_{all,dev}.json  Nhận diện vật đích
+│       └── fit_mano/rig2_v1/summary.json         Tay: MPJPE, cổ tay, PVE theo đoạn và theo tập
+│
 └── docs/                        Ghi chép phương pháp và kết quả (tiếng Việt)
+    ├── 01_nhan_thuc_6dof.md                Kế hoạch ban đầu của giai đoạn 1: chọn mô hình, mục tiêu G1–G5
+    ├── 02_kiem_chung_sim_6dof.md           Nhật ký kiểm chứng trong sim với rig 4×D435: mọi lần chạy, bảng trung gian, quyết định
     ├── 03_tong_ket_giai_doan_1.md          Tổng kết giai đoạn 1: rig mô phỏng, nhận thức tay / vật / 6-DoF, kết quả
     ├── 03b_kien_thuc_va_code_giai_doan_1.md Kiến thức nền và bản đồ code của giai đoạn 1
     ├── 04_ke_hoach_giai_doan_2.md          Giai đoạn 2: thiết kế toán tử vùng chạm, thí nghiệm, kết quả test
@@ -199,6 +219,7 @@ dataset gốc (TACO / ARCTIC / HOT3D)
                      └─ eval_analytic.py / replay_poses.py → tws/sim_replay.py (Isaac) → report.py
 
 rig 4×D435 mô phỏng (palm/sim) → nhận thức (target_id, fit_mano, eval_objpose)
+   → đánh giá (qa_render, agg_tid, agg_rel, fit_mano --stage eval) → results/stage1_d435/
    → điểm chạm (palm/contact/run_contact.py) → perc_m.py / perc_source.py → perc_poses.py → Isaac
 ```
 

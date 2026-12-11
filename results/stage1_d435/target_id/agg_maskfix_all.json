@@ -1,0 +1,566 @@
+{
+ "A_rig2": {
+  "all": {
+   "n": 145,
+   "correct": 93.8,
+   "ci": [
+    89.7,
+    97.2
+   ],
+   "gt_in_hyps": 95.9,
+   "distractor": 2.8,
+   "iou_med": 0.966,
+   "iou_med_correct": 0.967,
+   "iou_p10_correct": 0.921,
+   "why": {
+    "cham + ten": 132,
+    "cham (ten khong khop)": 10,
+    "ten (khong co cham)": 3
+   }
+  },
+  "dev": {
+   "n": 40,
+   "correct": 95.0,
+   "ci": [
+    87.5,
+    100.0
+   ],
+   "gt_in_hyps": 100.0,
+   "distractor": 0.0,
+   "iou_med": 0.956,
+   "iou_med_correct": 0.958,
+   "iou_p10_correct": 0.937,
+   "why": {
+    "cham + ten": 34,
+    "cham (ten khong khop)": 6
+   }
+  },
+  "test": {
+   "n": 105,
+   "correct": 93.3,
+   "ci": [
+    88.6,
+    97.1
+   ],
+   "gt_in_hyps": 94.3,
+   "distractor": 3.8,
+   "iou_med": 0.967,
+   "iou_med_correct": 0.967,
+   "iou_p10_correct": 0.92,
+   "why": {
+    "cham + ten": 98,
+    "cham (ten khong khop)": 4,
+    "ten (khong co cham)": 3
+   }
+  },
+  "cung_loai": {
+   "n": 75,
+   "correct": 90.7,
+   "ci": [
+    84.0,
+    96.0
+   ],
+   "gt_in_hyps": 94.7,
+   "distractor": 2.7,
+   "iou_med": 0.967,
+   "iou_med_correct": 0.968,
+   "iou_p10_correct": 0.945,
+   "why": {
+    "cham + ten": 65,
+    "cham (ten khong khop)": 9,
+    "ten (khong co cham)": 1
+   }
+  },
+  "khac_loai": {
+   "n": 70,
+   "correct": 97.1,
+   "ci": [
+    92.9,
+    100.0
+   ],
+   "gt_in_hyps": 97.1,
+   "distractor": 2.9,
+   "iou_med": 0.962,
+   "iou_med_correct": 0.964,
+   "iou_p10_correct": 0.908,
+   "why": {
+    "cham + ten": 67,
+    "cham (ten khong khop)": 1,
+    "ten (khong co cham)": 2
+   }
+  },
+  "sai": [
+   [
+    "hot3d__P0001_9b6feab7__3",
+    "holder_black",
+    "cham + ten",
+    null
+   ],
+   [
+    "hot3d__P0002_016222d1__1",
+    "carton_oj",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0002_3961b9af__0",
+    "holder_black",
+    "cham + ten",
+    9
+   ],
+   [
+    "hot3d__P0002_39fbd23d__2",
+    "vase",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0002_50a6227b__2",
+    "vase",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0002_c68438ce__3",
+    "food_waffles",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0003_465de82a__3",
+    "dino_toy",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0003_5766eae8__0",
+    "carton_milk",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0003_5d6407e0__0",
+    "carton_milk",
+    "cham (ten khong khop)",
+    null
+   ]
+  ]
+ },
+ "A_rig2_m3": {
+  "all": {
+   "n": 145,
+   "correct": 93.8,
+   "ci": [
+    89.7,
+    97.2
+   ],
+   "gt_in_hyps": 95.9,
+   "distractor": 2.8,
+   "iou_med": 0.967,
+   "iou_med_correct": 0.968,
+   "iou_p10_correct": 0.927,
+   "why": {
+    "cham + ten": 132,
+    "cham (ten khong khop)": 10,
+    "ten (khong co cham)": 3
+   }
+  },
+  "dev": {
+   "n": 40,
+   "correct": 95.0,
+   "ci": [
+    87.5,
+    100.0
+   ],
+   "gt_in_hyps": 100.0,
+   "distractor": 0.0,
+   "iou_med": 0.958,
+   "iou_med_correct": 0.96,
+   "iou_p10_correct": 0.936,
+   "why": {
+    "cham + ten": 34,
+    "cham (ten khong khop)": 6
+   }
+  },
+  "test": {
+   "n": 105,
+   "correct": 93.3,
+   "ci": [
+    88.6,
+    97.1
+   ],
+   "gt_in_hyps": 94.3,
+   "distractor": 3.8,
+   "iou_med": 0.968,
+   "iou_med_correct": 0.969,
+   "iou_p10_correct": 0.922,
+   "why": {
+    "cham + ten": 98,
+    "cham (ten khong khop)": 4,
+    "ten (khong co cham)": 3
+   }
+  },
+  "cung_loai": {
+   "n": 75,
+   "correct": 90.7,
+   "ci": [
+    84.0,
+    96.0
+   ],
+   "gt_in_hyps": 94.7,
+   "distractor": 2.7,
+   "iou_med": 0.968,
+   "iou_med_correct": 0.97,
+   "iou_p10_correct": 0.945,
+   "why": {
+    "cham + ten": 65,
+    "cham (ten khong khop)": 9,
+    "ten (khong co cham)": 1
+   }
+  },
+  "khac_loai": {
+   "n": 70,
+   "correct": 97.1,
+   "ci": [
+    92.9,
+    100.0
+   ],
+   "gt_in_hyps": 97.1,
+   "distractor": 2.9,
+   "iou_med": 0.964,
+   "iou_med_correct": 0.965,
+   "iou_p10_correct": 0.913,
+   "why": {
+    "cham + ten": 67,
+    "cham (ten khong khop)": 1,
+    "ten (khong co cham)": 2
+   }
+  },
+  "sai": [
+   [
+    "hot3d__P0001_9b6feab7__3",
+    "holder_black",
+    "cham + ten",
+    null
+   ],
+   [
+    "hot3d__P0002_016222d1__1",
+    "carton_oj",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0002_3961b9af__0",
+    "holder_black",
+    "cham + ten",
+    9
+   ],
+   [
+    "hot3d__P0002_39fbd23d__2",
+    "vase",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0002_50a6227b__2",
+    "vase",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0002_c68438ce__3",
+    "food_waffles",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0003_465de82a__3",
+    "dino_toy",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0003_5766eae8__0",
+    "carton_milk",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0003_5d6407e0__0",
+    "carton_milk",
+    "cham (ten khong khop)",
+    null
+   ]
+  ]
+ },
+ "B_rig2": {
+  "all": {
+   "n": 145,
+   "correct": 95.2,
+   "ci": [
+    91.0,
+    98.6
+   ],
+   "gt_in_hyps": 97.9,
+   "distractor": 2.8,
+   "iou_med": 0.946,
+   "iou_med_correct": 0.946,
+   "iou_p10_correct": 0.898,
+   "why": {
+    "cham + ten": 133,
+    "cham (ten khong khop)": 10,
+    "ten (khong co cham)": 2
+   }
+  },
+  "dev": {
+   "n": 40,
+   "correct": 92.5,
+   "ci": [
+    82.5,
+    100.0
+   ],
+   "gt_in_hyps": 100.0,
+   "distractor": 2.5,
+   "iou_med": 0.942,
+   "iou_med_correct": 0.946,
+   "iou_p10_correct": 0.89,
+   "why": {
+    "cham + ten": 35,
+    "cham (ten khong khop)": 5
+   }
+  },
+  "test": {
+   "n": 105,
+   "correct": 96.2,
+   "ci": [
+    92.4,
+    99.0
+   ],
+   "gt_in_hyps": 97.1,
+   "distractor": 2.9,
+   "iou_med": 0.946,
+   "iou_med_correct": 0.947,
+   "iou_p10_correct": 0.902,
+   "why": {
+    "cham (ten khong khop)": 5,
+    "cham + ten": 98,
+    "ten (khong co cham)": 2
+   }
+  },
+  "cung_loai": {
+   "n": 75,
+   "correct": 92.0,
+   "ci": [
+    85.3,
+    97.3
+   ],
+   "gt_in_hyps": 97.3,
+   "distractor": 4.0,
+   "iou_med": 0.95,
+   "iou_med_correct": 0.953,
+   "iou_p10_correct": 0.905,
+   "why": {
+    "cham + ten": 65,
+    "cham (ten khong khop)": 9,
+    "ten (khong co cham)": 1
+   }
+  },
+  "khac_loai": {
+   "n": 70,
+   "correct": 98.6,
+   "ci": [
+    95.7,
+    100.0
+   ],
+   "gt_in_hyps": 98.6,
+   "distractor": 1.4,
+   "iou_med": 0.937,
+   "iou_med_correct": 0.938,
+   "iou_p10_correct": 0.897,
+   "why": {
+    "cham + ten": 68,
+    "cham (ten khong khop)": 1,
+    "ten (khong co cham)": 1
+   }
+  },
+  "sai": [
+   [
+    "hot3d__P0001_9b6feab7__3",
+    "holder_black",
+    "cham + ten",
+    null
+   ],
+   [
+    "hot3d__P0002_016222d1__1",
+    "carton_oj",
+    "ten (khong co cham)",
+    7
+   ],
+   [
+    "hot3d__P0002_3961b9af__0",
+    "holder_black",
+    "cham + ten",
+    9
+   ],
+   [
+    "hot3d__P0002_39fbd23d__2",
+    "vase",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0002_c68438ce__3",
+    "food_waffles",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0003_414fb0e3__5",
+    "food_vegetables",
+    "cham + ten",
+    8
+   ],
+   [
+    "hot3d__P0003_465de82a__3",
+    "dino_toy",
+    "cham (ten khong khop)",
+    null
+   ]
+  ]
+ },
+ "B_rig2_m3": {
+  "all": {
+   "n": 145,
+   "correct": 95.2,
+   "ci": [
+    91.7,
+    97.9
+   ],
+   "gt_in_hyps": 97.9,
+   "distractor": 2.8,
+   "iou_med": 0.95,
+   "iou_med_correct": 0.952,
+   "iou_p10_correct": 0.906,
+   "why": {
+    "cham + ten": 133,
+    "cham (ten khong khop)": 10,
+    "ten (khong co cham)": 2
+   }
+  },
+  "dev": {
+   "n": 40,
+   "correct": 92.5,
+   "ci": [
+    82.5,
+    100.0
+   ],
+   "gt_in_hyps": 100.0,
+   "distractor": 2.5,
+   "iou_med": 0.942,
+   "iou_med_correct": 0.947,
+   "iou_p10_correct": 0.899,
+   "why": {
+    "cham + ten": 35,
+    "cham (ten khong khop)": 5
+   }
+  },
+  "test": {
+   "n": 105,
+   "correct": 96.2,
+   "ci": [
+    92.4,
+    99.0
+   ],
+   "gt_in_hyps": 97.1,
+   "distractor": 2.9,
+   "iou_med": 0.953,
+   "iou_med_correct": 0.953,
+   "iou_p10_correct": 0.912,
+   "why": {
+    "cham (ten khong khop)": 5,
+    "cham + ten": 98,
+    "ten (khong co cham)": 2
+   }
+  },
+  "cung_loai": {
+   "n": 75,
+   "correct": 92.0,
+   "ci": [
+    85.3,
+    97.3
+   ],
+   "gt_in_hyps": 97.3,
+   "distractor": 4.0,
+   "iou_med": 0.953,
+   "iou_med_correct": 0.954,
+   "iou_p10_correct": 0.919,
+   "why": {
+    "cham + ten": 65,
+    "cham (ten khong khop)": 9,
+    "ten (khong co cham)": 1
+   }
+  },
+  "khac_loai": {
+   "n": 70,
+   "correct": 98.6,
+   "ci": [
+    95.7,
+    100.0
+   ],
+   "gt_in_hyps": 98.6,
+   "distractor": 1.4,
+   "iou_med": 0.943,
+   "iou_med_correct": 0.946,
+   "iou_p10_correct": 0.897,
+   "why": {
+    "cham + ten": 68,
+    "cham (ten khong khop)": 1,
+    "ten (khong co cham)": 1
+   }
+  },
+  "sai": [
+   [
+    "hot3d__P0001_9b6feab7__3",
+    "holder_black",
+    "cham + ten",
+    null
+   ],
+   [
+    "hot3d__P0002_016222d1__1",
+    "carton_oj",
+    "ten (khong co cham)",
+    7
+   ],
+   [
+    "hot3d__P0002_3961b9af__0",
+    "holder_black",
+    "cham + ten",
+    9
+   ],
+   [
+    "hot3d__P0002_39fbd23d__2",
+    "vase",
+    "ten (khong co cham)",
+    8
+   ],
+   [
+    "hot3d__P0002_c68438ce__3",
+    "food_waffles",
+    "cham (ten khong khop)",
+    null
+   ],
+   [
+    "hot3d__P0003_414fb0e3__5",
+    "food_vegetables",
+    "cham + ten",
+    8
+   ],
+   [
+    "hot3d__P0003_465de82a__3",
+    "dino_toy",
+    "cham (ten khong khop)",
+    null
+   ]
+  ]
+ }
+}

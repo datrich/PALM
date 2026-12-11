@@ -1,0 +1,72 @@
+{
+ "n_khung_tay_cham": 10798,
+ "tay_du_doan+vat_GT": {
+  "err_med_mm": 2.48,
+  "err_p90_mm": 7.15,
+  "le5mm": 79.5,
+  "le10mm": 95.1,
+  "precision": 83.8,
+  "recall": 89.4,
+  "f1": 86.5,
+  "by_split": {
+   "dev": {
+    "err_med_mm": 2.56,
+    "le10mm": 93.8
+   },
+   "test": {
+    "err_med_mm": 2.45,
+    "le10mm": 95.5
+   }
+  },
+  "nhan_dung": {
+   "err_med_mm": 2.47,
+   "le10mm": 95.0
+  }
+ },
+ "tay_GT+vat_du_doan": {
+  "err_med_mm": 0.65,
+  "err_p90_mm": 3.35,
+  "le5mm": 93.5,
+  "le10mm": 96.7,
+  "precision": 95.7,
+  "recall": 91.8,
+  "f1": 93.7,
+  "by_split": {
+   "dev": {
+    "err_med_mm": 0.74,
+    "le10mm": 94.0
+   },
+   "test": {
+    "err_med_mm": 0.63,
+    "le10mm": 97.6
+   }
+  },
+  "nhan_dung": {
+   "err_med_mm": 0.64,
+   "le10mm": 97.4
+  }
+ },
+ "pipeline": {
+  "err_med_mm": 2.73,
+  "err_p90_mm": 9.1,
+  "le5mm": 73.8,
+  "le10mm": 91.5,
+  "precision": 82.9,
+  "recall": 85.1,
+  "f1": 84.0,
+  "by_split": {
+   "dev": {
+    "err_med_mm": 2.89,
+    "le10mm": 88.4
+   },
+   "test": {
+    "err_med_mm": 2.67,
+    "le10mm": 92.5
+   }
+  },
+  "nhan_dung": {
+   "err_med_mm": 2.69,
+   "le10mm": 92.0
+  }
+ }
+}

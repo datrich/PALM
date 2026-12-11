@@ -43,7 +43,8 @@ A file-by-file description (in Vietnamese) is in [FILES.md](FILES.md).
 | `checkpoints/` | M + hand, one model per fold (5 folds, split by object) |
 | `data/` | Five TACO test episodes in the data layout expected by the code |
 | `examples/` | `check_taco_samples.py` + reference outputs |
-| `docs/` | Method notes of stages 1–3 and the verified result numbers (Vietnamese) |
+| `results/stage1_d435/` | Final evaluation tables of stage 1 on the simulated 4× D435 rig |
+| `docs/` | Method notes of stages 1–3, the stage-1 validation log, and the verified result numbers (Vietnamese) |
 
 ## Quick check (CPU, about one minute)
 
@@ -102,6 +103,42 @@ python -m palm.grasp.report isaac <trials.csv> --ref gwsC1w_mh
 The perception path (stage 1 → stage 2 → M + hand on perceived inputs) is in `palm/sim/`, `palm/contact/run_contact.py`,
 `palm/grasp/perc_source.py`, `perc_m.py` and `perc_poses.py`. It needs Isaac Sim 6.0.1, FoundationPose, WiLoR, SAM 2
 and Grounding DINO (see `requirements.txt`). Each module documents its own command line.
+
+## Stage 1 on the simulated 4× D435 rig (evaluation)
+
+Stage 1 (two-hand pose, target-object identification, model-free 6-DoF object pose) was validated in Isaac Sim 6.0.1
+before moving to the real rig:
+- 145 HOT3D / ARCTIC clips placed on a fixed rig table; 4 D435 cameras at the calibrated poses of the real rig
+  (cam1/3/5/7); D435 depth-noise model (`palm/sim/d435.py`); 3 static distractor objects per scene;
+- pass A renders the object only, pass B adds textured MANO hands;
+- split dev 40 / test 105. Settings were tuned on dev only; the test set was run once.
+
+| Criterion (pass B) | Threshold | Test (105 clips) | Dev (40 clips) |
+|---|---|---|---|
+| Hand MPJPE, median / p95 | ≤ 12 / 25 mm | **5.21 / 15.99 mm** (met) | 5.63 / 16.36 mm |
+| Target identification | ≥ 95 % | **96.2 %** [92.4, 99.0] (met) | 92.5 % |
+| Object pose: moving frames with ADD(-S)-rel > 20 mm, correctly identified clips | ≤ 5 % | **6.7 %** (not met) | 4.8 % |
+| Dev and test agree | within the 95 % CI | met | |
+
+Object pose is measured relative to the object's initial pose. On the test set with predicted masks the median error
+is 1.78 mm, 90.6 % of the moving frames are within 10 mm and 0.1 % are lost. Ground-truth masks give 5.3 % frames
+above 20 mm, so the remaining tail comes from the tracker, mostly on near-symmetric objects.
+
+Evaluation tools (`palm/sim/`; `<palm_sim>` is the data folder of the renders and runs):
+
+```bash
+python -m palm.sim.qa_render --data <palm_sim> --pass B_rig2 --frames 0,15,29               # render geometry check
+python -m palm.sim.fit_mano  --data <palm_sim> --pass B_rig2 --name rig2_v1 --stage eval     # hands vs ground truth
+python -m palm.sim.agg_tid   --data <palm_sim> --runs B_rig2_m3 --clips clips_rig2_d3.json    # identification
+python -m palm.sim.agg_rel   --data <palm_sim> --runs B_rig2_recon_pred_s2,B_rig2_recon_gtm \
+    --clips clips_rig2_d3.json --target_id target_id/B_rig2_m3/summary.partial.jsonl         # object pose
+```
+
+`results/stage1_d435/` holds the final summary tables: the clip list with the dev/test split, identification, object
+pose per pass and mask source, the hand summary, and the contact numbers used as a reference for stage 2. Running
+`agg_tid` and `agg_rel` of this repository on the original runs reproduces these files exactly. The full write-up is in
+`docs/03_tong_ket_giai_doan_1.md` (summary), `docs/02_kiem_chung_sim_6dof.md` (all experiments) and
+`docs/01_nhan_thuc_6dof.md` (initial plan), in Vietnamese.
 
 ## Real eight-camera rig
 
