@@ -2,7 +2,8 @@
 export DDPALM_WS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export ISAAC_PYTHON="${ISAAC_PYTHON:-$HOME/env_isaacsim6/bin/python}"          # numpy/pxr (retarget, 00)
 export HAMER_PYTHON="${HAMER_PYTHON:-$HOME/miniconda3/envs/manimo-latest/bin/python}"
-export PALM_PYTHON="${PALM_PYTHON:-$HOME/palm_reproduce/.venv/bin/python}"
+export PALM_PERC="${PALM_PERC:-$HOME/palm_perc}"                               # venv + repo nhận thức PALM (WiLoR, FoundationPose, SAM 2)
+export PALM_PYTHON="${PALM_PYTHON:-$PALM_PERC/.venv/bin/python}"               # chạy: env -u PYTHONPATH $PALM_PYTHON scripts/3_palm.py
 export PALM_REPRO="${PALM_REPRO:-$HOME/palm_reproduce}"
 export DEMODIFFUSION_DIR="${DEMODIFFUSION_DIR:-$HOME/demodiffusion}"
 export ARENA_DATA="${ARENA_DATA:-$HOME/arena_ws_sim/human_data}"

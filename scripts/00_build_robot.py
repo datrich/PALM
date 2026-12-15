@@ -13,7 +13,7 @@ so với pose vẽ sẵn, nên khi Play PhysX bẻ gripper 90° sang hông wrist
             mặt bích (wrist_3 +z), quay +90° quanh trục đó (như pose vẽ sẵn của Isaac)
   * gỡ ArticulationRoot / khớp nối world của gripper (gripper là nhánh của articulation UR5e)
 File ra được flatten: không còn phụ thuộc variant/compose của Isaac lúc chạy (mesh nằm trong file; texture/MDL vẫn là
-đường dẫn gốc). Khớp mimic giữ nguyên như asset; script 06 tự thay bằng drive."""
+đường dẫn gốc). Khớp mimic giữ nguyên như asset; run_robot.py chỉ dẫn động finger_joint, 5 khớp kia bám theo qua mimic."""
 import argparse
 from pathlib import Path
 

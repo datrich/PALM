@@ -19,7 +19,6 @@ UPPER = -LOWER
 JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
 GRIPPER_JOINTS = ["finger_joint", "right_outer_knuckle_joint", "left_inner_finger_joint", "right_inner_finger_joint",
                   "left_inner_finger_knuckle_joint", "right_inner_finger_knuckle_joint"]
-GRIPPER_SIGNS = np.array([1, 1, -1, 1, -1, -1.0])   # các khớp ngón = dấu * finger_joint (thay cho mimic joint)
 GRIPPER_CLOSED = 0.80                                 # rad finger_joint (0 = mở 8.5 cm)
 # tư thế khởi đầu: khuỷu lên, kẹp hướng xuống, phía trước robot (+x)
 HOME = np.array([0.0, -1.9, 1.9, -np.pi, -np.pi / 2, 0.0])

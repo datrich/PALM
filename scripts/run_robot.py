@@ -1,23 +1,24 @@
-"""Chạy 1 task trên UR5e + Robotiq 2F-85 trong Isaac Lab có vật lý: DemoDiffusion (dd) hoặc DemoDiffusion + PALM ở đuôi
-(dd_palm). Dùng chung cho ba môi trường dữ liệu: arena (~/arena_ws_sim, task bàn của sheet), hocap (~/hocap_ws_sim) và
-hot3d (~/hot3d_ws_sim, task HOT3D đã lọc).
+"""Chạy 1 task trên UR5e + Robotiq 2F-85 trong Isaac Lab có vật lý: DemoDiffusion gốc (dd) hoặc DemoDiffusion gốc +
+PALM gốc (dd_palm). Môi trường dữ liệu: arena (~/arena_ws_sim), hocap (~/hocap_ws_sim), hot3d (~/hot3d_ws_sim, để sau).
 
-Gộp từ ~/arena_ws_sim/scripts/04_dd_sim.py và ~/hocap_ws_sim/scripts/06_demodiffusion_sim.py (bản 02/12); chỉ còn PHA
-ROBOT. Pha demo (video tay người, ảnh / depth 3 D435) là dữ liệu, render ở workspace sim.
   * Cảnh: arena = USD nền thật (bàn) + vật Arena/RoboLab; hocap / hot3d = bàn hộp theo meta.tables_robot + vật tô màu
-    (màu = meta.objects[].display_color nếu có, không thì bảng màu theo thứ tự, như lúc quay demo).
-    Asset cảnh phải đủ (kiểm mọi đường dẫn @...@ lúc khởi động, thiếu là DỪNG): ảnh gửi Pi-0 phải giống video demo.
-  * Camera ngoài: đặt ĐÚNG theo hiệu chuẩn lúc quay demo (<data>/traj_0/cams/calib.json) -> cùng góc nhìn với demo.
-  * Mỗi 8 bước gửi Pi-0: ảnh cam ngoài (--pi0_cam) + ảnh D435 cổ tay 224x224, 7 khớp Franka bóng, gripper, prompt,
-    10 hành động retarget (work/<env>/<task>/traj_0/processed_3d/tcp_pose.npy, gripper_touch.npy), time.
-  * --palm: PALM (palm_grasp.json của scripts/3_palm_grasp.py) sửa pose TCP DemoDiffusion ra lệnh quanh mỗi lần cầm
-    (src/ddpalm/control.py: PalmTail / PalmChain). PALM không có tư thế -> tính HỎNG (fail = palm_no_pose), robot vẫn
-    chạy DD dự phòng để có video.
-  * Khâu thả ReleaseGuard (cả dd và dd_palm): cánh tay khoá cứng tới khi càng mở hết rồi mới rút.
-  * Chấm: arena = điều kiện success của chính env (meta.success); hocap / hot3d = giống demo (nhấc >= 50%, lệch cuối < 5 cm).
+    (display_color của meta nếu có, không thì bảng màu theo thứ tự, như lúc quay demo). Asset thiếu -> DỪNG.
+  * Camera ngoài: ĐÚNG 4 camera rig PALM lúc quay demo (human_data/<task>/traj_0/rig4/cams.json: K pinhole 640x480,
+    T_world_cam OpenCV); Pi-0 nhìn cam1 (thư mục cam0, góc trước-bên như bài DD) + D435 cổ tay (kiểu DROID).
+  * DD gốc (deploy/demodiffusion.py): eef_pose.npy = pose panda_link8 (manimo: cartesian_position = FK tới panda_link8),
+    điểm kẹp = eef ⊕ 0,1558 m theo z (link8 -> pinch_site của robot_ik DROID). Khởi đầu: IK của eef_pose[0] (không tới
+    được -> fail init_unreachable, vẫn chạy để có video). Mỗi 8 bước (người dùng chốt) gửi Pi-0: ảnh cam1 + cổ tay 224,
+    7 khớp Franka bóng (đồng bộ từ TCP thật của UR5e), độ mở gripper, prompt, 10 hành động retarget (vận tốc khớp Franka
+    đi theo eef[t+1 : t+11] từ trạng thái hiện tại, gripper demo nhị phân > 0,2), time = 0,2; chạy 8 hành động đầu,
+    gripper > 0,5 -> khép. Vòng lặp tới N - 10 như bản gốc. Không ReleaseGuard, không nâng sàn / cổ tay.
+  * dd_palm: PALM (work/<env>/<task>/palm_grasp.json của scripts/3_palm.py) thay DD quanh lần cầm, tắt Pi-0:
+    chuyển (1 s) tới T_g lùi PRE_D theo hướng tiếp cận (PRE_D lớn nhất trong 8/5/3/0 cm không chạm bàn, như
+    tws/sim_replay; T_g hoặc T_g·Rz(π) tuỳ cái gần TCP lúc rẽ hơn: 2F-85 đối xứng, cùng cách cầm) -> tiến thẳng 0,4 s -> khép -> mang TCP(t) = W(t) W(t_g)^-1 T_g (30 Hz, mỗi bước DD = 2 khung) tới
+    t_end -> trả lại DD (Pi-0 bật lại, trạng thái thật của robot). found = 0 -> fail = palm_no_pose (chạy DD để có video).
+  * Không chấm ở đây: chỉ số cầm nắm do scripts/eval_grasp.py tính từ rollout.npz.
 
   source ~/dd_palm_ws/env.sh
-  python scripts/run_robot.py --env arena --task arena_01_pick_and_place_maple_table [--palm] [--seed 1 --run 1] [--gui]
+  python scripts/run_robot.py --env arena --task arena_04_lift_object [--palm] [--run 1] [--gui]
 Ra: results/<env>/<task>/<dd|dd_palm>/run<k>/{video.mp4, metrics.json, rollout.npz}"""
 import argparse
 import json
@@ -31,24 +32,23 @@ from isaaclab.app import AppLauncher
 ap = argparse.ArgumentParser()
 ap.add_argument("--env", required=True, choices=["arena", "hocap", "hot3d"])
 ap.add_argument("--task", required=True)
-ap.add_argument("--palm", action="store_true", help="gắn PALM vào đuôi DemoDiffusion (cách A, README palm_reproduce 5.4)")
+ap.add_argument("--palm", action="store_true", help="DD + PALM gốc")
 ap.add_argument("--run", type=int, default=1, help="số thứ tự lần chạy -> thư mục run<k>")
 ap.add_argument("--seed", type=int, default=None, help="mặc định = --run")
 ap.add_argument("--time_denoise", type=float, default=0.2)
+ap.add_argument("--gripper_threshold", type=float, default=0.2, help="như deploy/demodiffusion.py")
 ap.add_argument("--host", default="localhost"); ap.add_argument("--port", type=int, default=8000)
 ap.add_argument("--prompt", default="")
-ap.add_argument("--pi0_cam", type=int, default=1, choices=[1, 2, 3], help="camera ngoài gửi cho Pi-0")
 ap.add_argument("--d435", default=os.environ.get("D435_USD", os.path.expanduser("~/d435_import/d435_1/completed435ros.usd")))
-ap.add_argument("--width", type=int, default=640); ap.add_argument("--height", type=int, default=360)
 ap.add_argument("--no_video", action="store_true")
 ap.add_argument("--gui", action="store_true")
-ap.add_argument("--grip_stiffness", type=float, default=1000.0,
-                help="N·m/rad. Bản HOT3D 100: khi ngón chạm vật cách đích ~0.03 rad -> chỉ ~3 N·m, vật xoay/trượt trong tay")
-ap.add_argument("--grip_effort", type=float, default=5.0,
-                help="giới hạn mô-men mỗi khớp ngón 2F-85 (N·m); 20 ép má kẹp lún 5-15 mm vào vật nhẹ; 5 + vhacd_fine: lún <= 3,5 mm")
+ap.add_argument("--grip_stiffness", type=float, default=1000.0, help="độ cứng PD của finger_joint (khớp dẫn động duy nhất)")
+ap.add_argument("--grip_effort", type=float, default=10.0,
+                help="giới hạn mô-men finger_joint (N·m); một động cơ kéo cả hai ngón qua khớp mimic, như cfg UR10e + 2F-85 của Isaac Lab")
+ap.add_argument("--grip_armature", type=float, default=0.005,
+                help="armature khớp ngón 2F-85 (kg·m²); nhỏ hơn (0, 0,001) thì mimic nổ khi gripper bị ép vào bàn lúc tới tư thế đầu")
 ap.add_argument("--obj_depen", type=float, default=0.5, help="max_depenetration_velocity của vật (m/s)")
-ap.add_argument("--obj_collision", choices=["vhacd_fine", "sdf", "convexDecomposition", "convexHull"], default="vhacd_fine",
-                help="vhacd_fine = V-HACD 64 khối, voxel 2M, shrinkWrap (bám sát mesh)")
+ap.add_argument("--obj_collision", choices=["vhacd_fine", "sdf", "convexDecomposition", "convexHull"], default="vhacd_fine")
 ap.add_argument("--sdf_res", type=int, default=256)
 ap.add_argument("--out", default="")
 AppLauncher.add_app_launcher_args(ap)
@@ -72,13 +72,12 @@ def stop(msg):
 
 sys.excepthook = _die
 
-
 import numpy as np  # noqa: E402
 import omni.usd  # noqa: E402
 import torch  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
-from scipy.spatial.transform import Rotation as Rot  # noqa: E402
+from scipy.spatial.transform import Rotation as Rot, Slerp  # noqa: E402
 
 import isaaclab.sim as sim_utils  # noqa: E402
 from isaaclab.actuators import ImplicitActuatorCfg  # noqa: E402
@@ -86,10 +85,9 @@ from isaaclab.assets import Articulation, ArticulationCfg, RigidObject, RigidObj
 from isaaclab.sensors.camera import Camera, CameraCfg  # noqa: E402
 
 from ddpalm import droid_franka as F  # noqa: E402
-from ddpalm import ur5e as U  # noqa: E402
 from ddpalm import envs as E  # noqa: E402
 from ddpalm import robot as ROBOT  # noqa: E402
-from ddpalm.control import PalmChain, ReleaseGuard, grip_spans  # noqa: E402
+from ddpalm import ur5e as U  # noqa: E402
 
 ROBOT.apply(U)   # asset UR5e + 2F-85 tự lắp (scripts/00_build_robot.py): TFIX, HOME tương ứng
 DD = os.environ.get("DEMODIFFUSION_DIR", os.path.expanduser("~/demodiffusion"))
@@ -98,29 +96,35 @@ sys.path.insert(0, os.path.join(DD, "demodiffusion/deploy/openpi/packages/openpi
 CTRL_HZ = 15
 PHYS_DT = 1 / 120
 SUB = int(round(1 / (CTRL_HZ * PHYS_DT)))
-OPEN_LOOP = 8
-HORIZON = 10
+OPEN_LOOP = 8              # người dùng chốt: gọi Pi-0 mỗi 8 bước
+HORIZON = 10               # predict_action_horizon
 FULL_DIM = 32
+L8_TO_PINCH = 0.007 + 0.0038 + 0.145   # panda_link8 -> base_mount -> base 2F-85 -> pinch_site (robot_ik DROID)
 CAM_RGB = "Geometry/base_link/camera_bottom_screw_frame/camera_link/camera_color_frame/camera_color_optical_frame/Camera_rgb"
+PRE_D = (0.08, 0.05, 0.03, 0.0)        # tws/sim_replay
+APPROACH_S, TRANSIT_S, CLOSE_S = 0.4, 1.0, 0.5
 
 ddir = E.data_dir(args.env, args.task)                 # dữ liệu môi trường (chỉ đọc)
 wdir = E.work_dir(args.env, args.task)                 # đầu vào mô hình
-pdir = wdir / "traj_0/processed_3d"
+pdir = E.dd_dir(args.env, args.task) / "processed_3d"
 meta = json.loads((wdir / "meta.json").read_text())
-if not (pdir / "tcp_pose.npy").exists():
-    stop(f"thiếu {pdir}/tcp_pose.npy: chạy scripts/1_hamer_keypoints.py rồi 2_retarget.py")
-tcp = np.load(pdir / "tcp_pose.npy")
-grip_demo = np.load(pdir / "gripper_touch.npy")
-N = len(tcp)
+RIG = E.cams_json(args.env, args.task)
+if not (pdir / "eef_pose.npy").exists():
+    stop(f"thiếu {pdir}/eef_pose.npy: chạy scripts/1_dd_hamer.py rồi 2_dd_retarget.py")
+eef = np.load(pdir / "eef_pose.npy")
+grip_demo = (np.load(pdir / "retarget_gripper_action.npy") > args.gripper_threshold).astype(float)
+N = len(eef)
+T_L8P = np.eye(4); T_L8P[2, 3] = L8_TO_PINCH
+T_demo = [F.pose_to_T(e) @ T_L8P for e in eef]        # điểm kẹp mục tiêu của DD (frame đế robot)
 prompt = args.prompt or meta["prompt"]
 mode = "dd_palm" if args.palm else "dd"
 seed = args.run if args.seed is None else args.seed
 out = args.out or str(E.results_dir(args.env, args.task) / mode / f"run{args.run}")
 palm_g = None
 if args.palm:
-    pj = pdir / "palm_grasp.json"
+    pj = wdir / "palm_grasp.json"
     if not pj.exists():
-        stop(f"thiếu {pj}: chạy scripts/3_palm_grasp.py")
+        stop(f"thiếu {pj}: chạy scripts/3_palm.py")
     palm_g = json.loads(pj.read_text())
 os.makedirs(out, exist_ok=True)
 fdir = os.path.join(out, "frames"); os.makedirs(fdir, exist_ok=True)
@@ -130,9 +134,7 @@ print(f"[run] {args.env}/{args.task} | {mode} run{args.run} seed {seed} | {N} b�
 
 
 def check_asset_paths(usds):
-    """Mọi file (layer USD, MDL, texture) mà USD cảnh tham chiếu phải tồn tại và không nằm trong /tmp; nếu không DỪNG
-    (lỗi 02/12: cache /tmp/Assets bị dọn -> renderer âm thầm bỏ vật liệu, ảnh gửi Pi-0 khác hẳn video demo).
-    Dùng UsdUtils.ComputeAllDependencies (đọc được cả usda lẫn usdc nhị phân)."""
+    """Mọi file (layer USD, MDL, texture) mà USD cảnh tham chiếu phải tồn tại và không nằm trong /tmp; nếu không DỪNG."""
     from pxr import UsdUtils
     bad = set()
     for u in usds:
@@ -164,12 +166,10 @@ def gf(M):
     return Gf.Matrix4d(*np.asarray(M, float).T.reshape(-1).tolist())
 
 
-SCENE = None
 if IS_ARENA:   # nền thật (bàn ...): giữ frame world của nguồn dưới /World/background, đặt vào frame đế robot
     bgp = stage.DefinePrim("/World/background", "Xform")
     bgp.GetReferences().AddReference(meta["background_usd"])
     UsdGeom.Xformable(bgp).AddTransformOp().Set(gf(np.linalg.inv(np.array(meta["T_world_robot"]))))
-    SCENE = json.load(open(os.path.join(os.path.dirname(meta["background_usd"]), "scene.json")))
 else:          # hocap / hot3d: bàn hộp theo meta (như lúc quay demo)
     for i, tb in enumerate(meta["tables_robot"]):
         cx, cy, cz = tb["center"]; sx, sy = tb["size_xy_world"]; q = tuple(Rot.from_euler("z", tb["yaw"]).as_quat())
@@ -184,8 +184,13 @@ else:          # hocap / hot3d: bàn hộp theo meta (như lúc quay demo)
 ped = sim_utils.CuboidCfg(size=(0.2, 0.2, -floor_z), visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.2, 0.2, 0.22)))
 ped.func("/World/pedestal", ped, translation=(0, 0, floor_z / 2 - 0.001))
 
-# ------------------------------------------------------------------ robot (sửa asset gripper: bỏ mimic, PD từng ngón)
-grip_act = dict(effort_limit_sim=args.grip_effort, velocity_limit_sim=3.0, stiffness=args.grip_stiffness, damping=args.grip_stiffness / 100)
+# ------------------------------------------------------------------ robot
+# 2F-85 như gripper thật: một khớp dẫn động (finger_joint), 5 khớp còn lại giữ PhysxMimicJointAPI của asset (bám
+# finger_joint, hai ngón luôn cùng góc). Các khớp mimic không có PD (độ cứng 0).
+GRIP_DRIVE, GRIP_PASSIVE = U.GRIPPER_JOINTS[0], U.GRIPPER_JOINTS[1:]
+grip_act = dict(effort_limit_sim=args.grip_effort, velocity_limit_sim=3.0, stiffness=args.grip_stiffness, damping=args.grip_stiffness / 100,
+                armature=args.grip_armature)
+grip_passive = dict(effort_limit_sim=1.0, velocity_limit_sim=3.0, stiffness=0.0, damping=0.0, armature=args.grip_armature)
 robot = Articulation(ArticulationCfg(
     prim_path="/World/ur5e",
     spawn=sim_utils.UsdFileCfg(
@@ -196,7 +201,8 @@ robot = Articulation(ArticulationCfg(
     init_state=ArticulationCfg.InitialStateCfg(joint_pos={**dict(zip(U.JOINTS, U.HOME.tolist())), **{j: 0.0 for j in U.GRIPPER_JOINTS}}),
     actuators={"arm": ImplicitActuatorCfg(joint_names_expr=U.JOINTS, stiffness=4000.0, damping=200.0, effort_limit_sim=1000.0,
                                           velocity_limit_sim=3.14),
-               "gripper": ImplicitActuatorCfg(joint_names_expr=U.GRIPPER_JOINTS, **grip_act)}))
+               "gripper": ImplicitActuatorCfg(joint_names_expr=[GRIP_DRIVE], **grip_act),
+               "gripper_mimic": ImplicitActuatorCfg(joint_names_expr=GRIP_PASSIVE, **grip_passive)}))
 fric = UsdShade.Material.Define(stage, "/World/Looks/pad_friction")
 pm = UsdPhysics.MaterialAPI.Apply(fric.GetPrim()); pm.CreateStaticFrictionAttr(1.5); pm.CreateDynamicFrictionAttr(1.2)
 for pr in Usd.PrimRange(stage.GetPrimAtPath("/World/ur5e")):
@@ -204,11 +210,8 @@ for pr in Usd.PrimRange(stage.GetPrimAtPath("/World/ur5e")):
         continue
     if pr.HasAPI(UsdPhysics.ArticulationRootAPI):
         pr.RemoveAPI(UsdPhysics.ArticulationRootAPI); pr.RemoveAPI(PhysxSchema.PhysxArticulationAPI)
-    if pr.IsA(UsdPhysics.RevoluteJoint):
-        for a in list(pr.GetAppliedSchemas()):
-            if a.startswith("PhysxMimicJointAPI"):
-                pr.RemoveAppliedSchema(a)
-        UsdPhysics.DriveAPI.Apply(pr, "angular")
+    if pr.IsA(UsdPhysics.RevoluteJoint) and pr.GetName() != GRIP_DRIVE:
+        assert any(a.startswith("PhysxMimicJointAPI") for a in pr.GetAppliedSchemas()), f"khớp {pr.GetPath()} thiếu mimic"
     if pr.HasAPI(UsdPhysics.RigidBodyAPI) and ("inner_finger" in pr.GetName()):
         UsdShade.MaterialBindingAPI.Apply(pr).Bind(fric, UsdShade.Tokens.strongerThanDescendants, "physics")
 
@@ -237,8 +240,7 @@ def set_collision(mp, coll):
 
 
 def usd_kinematic(usd):
-    """Vật cố định (fixed asset của Arena: khối lỗ, đế bánh răng) được xuất thành rigid body kinematic: đặt đúng pose,
-    không thả rơi 3 mm, không ghi vận tốc."""
+    """Vật cố định (fixed asset của Arena) được xuất thành rigid body kinematic: đặt đúng pose, không thả rơi."""
     st_ = Usd.Stage.Open(usd)
     return any(pr.HasAPI(UsdPhysics.RigidBodyAPI) and UsdPhysics.RigidBodyAPI(pr).GetKinematicEnabledAttr().Get()
                for pr in st_.Traverse())
@@ -273,7 +275,14 @@ for i, o in enumerate(meta["objects"]):
         print(f"[run] collision {o['name']} ({o['uid']}): {coll} (configs/{_ovr.name})", flush=True)
     objs.append((o, ro))
 
-# ------------------------------------------------------------------ camera D435: 3 ngoài (đúng hiệu chuẩn lúc quay demo) + cổ tay
+# ------------------------------------------------------------------ camera: 4 camera rig PALM (như lúc quay demo) + D435 cổ tay
+W_RIG, H_RIG = int(RIG.get("W", 640)), int(RIG.get("H", 480))
+K_RIG = np.array(RIG["K"], float)
+pin = sim_utils.PinholeCameraCfg.from_intrinsic_matrix(K_RIG.reshape(-1).tolist(), W_RIG, H_RIG, clipping_range=(0.02, 20.0))
+RIG_NAMES = [c.get("name", f"cam{k + 1}") for k, c in enumerate(RIG["cams"])]
+cams = {n: Camera(CameraCfg(prim_path=f"/World/rig_{n}", update_period=0, height=H_RIG, width=W_RIG, spawn=pin,
+                            data_types=["rgb"])) for n in RIG_NAMES}
+PI0_CAM = RIG.get("pi0_cam", "cam1")
 
 
 def add_d435(name):
@@ -286,7 +295,7 @@ def add_d435(name):
         elif pr.HasAPI(UsdPhysics.CollisionAPI):
             UsdPhysics.CollisionAPI(pr).CreateCollisionEnabledAttr(False)
     cam = UsdGeom.Camera(stage.GetPrimAtPath(f"/World/{name}/{CAM_RGB}"))
-    cam.GetClippingRangeAttr().Set(Gf.Vec2f(0.05 if name == "cam_wrist" else 0.02, 20.0))
+    cam.GetClippingRangeAttr().Set(Gf.Vec2f(0.05, 20.0))
     op = UsdGeom.Xformable(rig).AddTransformOp()
     op.Set(gf(np.eye(4)))
     T = np.array(UsdGeom.Xformable(cam).ComputeLocalToWorldTransform(Usd.TimeCode.Default())).T
@@ -305,13 +314,9 @@ def look_R(eye, tgt, up=(0, 0, 1.0)):
     return np.stack([x, np.cross(z, x), z], 1)          # R_world_cam (OpenCV)
 
 
-rigs = {n: add_d435(n) for n in ("cam1", "cam2", "cam3", "cam_wrist")}
-cams = {n: Camera(CameraCfg(prim_path=f"/World/{n}/{CAM_RGB}", update_period=0, height=args.height, width=args.width,
-                            data_types=["rgb"], spawn=None)) for n in rigs}
-CALIB = json.loads((ddir / "traj_0/cams/calib.json").read_text())
-for n in ("cam1", "cam2", "cam3"):
-    Tc = np.array(CALIB[n]["T_robot_cam"])
-    place_d435(rigs[n], Tc[:3, 3], Tc[:3, :3])
+wrist_rig = add_d435("cam_wrist")
+cam_wrist = Camera(CameraCfg(prim_path=f"/World/cam_wrist/{CAM_RGB}", update_period=0, height=360, width=640,
+                             data_types=["rgb"], spawn=None))
 
 
 def wrist_cam_pose(T_tcp):
@@ -324,6 +329,11 @@ def wrist_cam_pose(T_tcp):
 
 sim.reset()
 dev = sim.device
+for n, c in zip(RIG_NAMES, RIG["cams"]):
+    Tc = np.array(c.get("T_robot_cam", c["T_world_cam"]), float)          # world của rig4 = frame đế robot
+    cams[n].set_world_poses(torch.tensor([Tc[:3, 3]], dtype=torch.float32, device=dev),
+                            torch.tensor([Rot.from_matrix(Tc[:3, :3]).as_quat()], dtype=torch.float32, device=dev),
+                            convention="ros")
 jid = [robot.joint_names.index(n) for n in U.JOINTS]
 gid = [robot.joint_names.index(n) for n in U.GRIPPER_JOINTS]
 ib = robot.body_names.index("base_link_0")
@@ -336,7 +346,7 @@ def robot_q():
 def set_targets(q_arm, grip):
     tg = robot.data.joint_pos_target.torch.clone() if hasattr(robot.data, "joint_pos_target") else robot.data.joint_pos.torch.clone()
     tg[0, jid] = torch.tensor(q_arm, dtype=tg.dtype, device=dev)
-    tg[0, gid] = torch.tensor(U.GRIPPER_SIGNS * U.GRIPPER_CLOSED * float(grip), dtype=tg.dtype, device=dev)
+    tg[0, gid[0]] = U.GRIPPER_CLOSED * float(grip)   # chỉ finger_joint có PD, 5 khớp ngón kia bám theo qua mimic
     robot.set_joint_position_target_index(target=tg)
 
 
@@ -365,8 +375,8 @@ def label(img, text):
     im = Image.fromarray(img); ImageDraw.Draw(im).text((8, 6), text, fill=(255, 255, 0)); return np.asarray(im)
 
 
-def grid(views):
-    return np.concatenate([np.concatenate(views[:2], 1), np.concatenate(views[2:], 1)], 0)
+def tile(img, w=480, h=360):
+    return np.asarray(Image.fromarray(img).resize((w, h)))
 
 
 def encode(frames_dir, path):
@@ -380,6 +390,10 @@ def to7(T):
     return np.r_[T[:3, 3], Rot.from_matrix(T[:3, :3]).as_quat()]
 
 
+def rot_deg(Ra, Rb):
+    return float(np.degrees(np.linalg.norm(Rot.from_matrix(Ra @ Rb.T).as_rotvec())))
+
+
 q0 = torch.zeros((1, robot.num_joints), device=dev); q0[0, jid] = torch.tensor(U.HOME, dtype=torch.float32, device=dev)
 robot.write_joint_position_to_sim_index(position=q0)
 set_targets(U.HOME, 0.0)
@@ -387,8 +401,7 @@ physics(30)
 P = robot.data.body_link_pose_w.torch[0, ib].cpu().numpy()
 Tsim = np.eye(4); Tsim[:3, :3] = Rot.from_quat(P[3:]).as_matrix(); Tsim[:3, 3] = P[:3]
 Tfk = U.fk_flange(robot_q())
-err = np.linalg.norm(Tsim[:3, 3] - Tfk[:3, 3])
-err_deg = np.degrees(np.linalg.norm(Rot.from_matrix(Tsim[:3, :3] @ Tfk[:3, :3].T).as_rotvec()))
+err = np.linalg.norm(Tsim[:3, 3] - Tfk[:3, 3]); err_deg = rot_deg(Tsim[:3, :3], Tfk[:3, :3])
 print(f"[run] FK numpy vs sim (đế gripper): {err * 1000:.2f} mm, {err_deg:.2f}°", flush=True)
 if not (err < 5e-3 and err_deg < 1.0):
     stop("[run] DỪNG: mô hình UR5e numpy không khớp asset")
@@ -405,21 +418,90 @@ def obj_poses():
     return np.stack([ro.data.root_pose_w.torch[0].cpu().numpy() for _, ro in objs])
 
 
-start_poses = obj_poses()
+def tcp_actual():
+    return U.fk(robot_q())
 
-# ------------------------------------------------------------------ đưa robot tới pose đầu, nối Pi-0
-q_init, info = U.choose_branch([F.pose_to_T(x) for x in tcp])
+
+# ------------------------------------------------------------------ PALM: lịch đoạn thay DD
+fail = None
+palm = None
+if palm_g is not None:
+    if not palm_g.get("found"):
+        fail = "palm_no_pose"
+        print(f"[run] PALM không có tư thế kẹp (found=0, {palm_g.get('fail')}): DD + PALM tính là HỎNG; robot chạy DD để quay video",
+              flush=True)
+    else:
+        Tg = np.array(palm_g["T_g"])
+        Wrel = [np.array(x) for x in palm_g["W_rel"]]             # 30 Hz, khung t_g .. t_end - 1
+        ez = Tg[:3, 2]
+        w_open = 0.085 - 0.02
+        pts_open = np.array([[sx * 0.012, sy * (w_open / 2 + 0.01), sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-0.035, 0.03)]
+                            + [[sx * 0.045, sy * 0.05, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-0.13, -0.03)])
+
+        def low_z(T):
+            return float((T[:3, 3] + pts_open @ T[:3, :3].T)[:, 2].min())
+        pre_d = next((d for d in PRE_D if low_z(np.r_[np.c_[Tg[:3, :3], Tg[:3, 3] - d * ez], [[0, 0, 0, 1]]]) > -0.002), 0.0)
+        T_pre = Tg.copy(); T_pre[:3, 3] -= pre_d * ez
+        s_g = int(palm_g["t_g"]) // 2                             # bước DD (15 Hz) ứng với khung 30 Hz t_g
+        n_tr, n_ap, n_cl = int(round(TRANSIT_S * CTRL_HZ)), int(round(APPROACH_S * CTRL_HZ)), int(round(CLOSE_S * CTRL_HZ))
+        s_b = max(0, s_g - n_tr - n_ap - n_cl)
+        n_carry = (len(Wrel) - 1) // 2
+        palm = dict(Tg=Tg, T_pre=T_pre, pre_d=pre_d, s_b=s_b, s_ap=s_b + n_tr, s_cl=s_b + n_tr + n_ap, s_g=s_b + n_tr + n_ap + n_cl,
+                    s_e=s_b + n_tr + n_ap + n_cl + n_carry, Wrel=Wrel, low_z_at_Tg=low_z(Tg))
+        print(f"[run] PALM: t_g = khung {palm_g['t_g']} (30 Hz), t_end = {palm_g['t_end']}; DD bước {s_b} -> chuyển tới T_g lùi "
+              f"{pre_d * 100:.0f} cm (bước {palm['s_ap']}), tiến 0,4 s, khép (bước {palm['s_cl']}), mang {n_carry} bước tới bước "
+              f"{palm['s_e']}; TCP PALM {np.round(Tg[:3, 3], 3)}, độ mở {palm_g['width_m'] * 100:.1f} cm", flush=True)
+
+
+def palm_target(t, T_from):
+    """-> (T_tcp, grip) trong đoạn PALM ở bước t, hoặc None nếu ngoài đoạn."""
+    p = palm
+    if p is None or not (p["s_b"] <= t < p["s_e"]):
+        return None
+    if t < p["s_ap"]:                                       # chuyển tới tư thế lùi PRE_D (nội suy từ TCP lúc rẽ)
+        s = (t + 1 - p["s_b"]) / max(1, p["s_ap"] - p["s_b"])
+        s = 0.5 - 0.5 * np.cos(np.pi * s)
+        return interp_T(T_from, p["T_pre"], s), 0.0
+    if t < p["s_cl"]:                                       # tiến thẳng theo hướng tiếp cận
+        s = (t + 1 - p["s_ap"]) / max(1, p["s_cl"] - p["s_ap"])
+        return interp_T(p["T_pre"], p["Tg"], s), 0.0
+    if t < p["s_g"]:                                        # khép, đứng yên
+        return p["Tg"], 1.0
+    f = min(2 * (t + 1 - p["s_g"]), len(p["Wrel"]) - 1)     # mang theo cổ tay: mỗi bước 15 Hz = 2 khung 30 Hz
+    return p["Wrel"][f] @ p["Tg"], 1.0
+
+
+def interp_T(Ta, Tb, s):
+    T = np.eye(4)
+    T[:3, 3] = (1 - s) * Ta[:3, 3] + s * Tb[:3, 3]
+    T[:3, :3] = Slerp([0, 1], Rot.from_matrix([Ta[:3, :3], Tb[:3, :3]]))(s).as_matrix()
+    return T
+
+
+# ------------------------------------------------------------------ đưa robot tới pose đầu (eef_pose[0]), nối Pi-0
+q_init, info = U.choose_branch(T_demo)
 print(f"[run] nhánh IK UR5e: {info['n_branches']} nhánh, bám thử {info['mean_err'] * 100:.1f} cm", flush=True)
 qa = U.HOME.copy()
 n_move = int(2.0 * CTRL_HZ)
 for k in range(1, n_move + 1):
     s = 0.5 - 0.5 * np.cos(np.pi * k / n_move)
-    set_targets(qa + s * (q_init - qa), 0.0); physics(SUB, render_last=False)
+    set_targets(qa + s * (q_init - qa), grip_demo[0]); physics(SUB, render_last=False)
+physics(int(0.5 / PHYS_DT), render_last=False)
+qg0 = robot.data.joint_pos.torch[0, gid].cpu().numpy()
+print(f"[run] khớp ngón sau khi tới tư thế đầu: {np.round(qg0, 3).tolist()}", flush=True)
+if not np.isfinite(qg0).all() or np.abs(qg0).max() > 1.0:
+    stop("[run] DỪNG: gripper mất ổn định (khớp ngón ngoài [-1, 1] rad)")
+T0a = tcp_actual()
+init_err = (float(np.linalg.norm(T0a[:3, 3] - T_demo[0][:3, 3])), rot_deg(T0a[:3, :3], T_demo[0][:3, :3]))
+print(f"[run] tư thế đầu: lệch eef_pose[0] {init_err[0] * 100:.1f} cm, {init_err[1]:.1f}°", flush=True)
+if init_err[0] > 0.02 or init_err[1] > 10:
+    fail = fail or "init_unreachable"
+    print("[run] KHÔNG tới được eef_pose[0] (fail = init_unreachable); vẫn chạy để có video", flush=True)
 
 from openpi_client import image_tools, websocket_client_policy  # noqa: E402
 import socket  # noqa: E402
 
-# client openpi chờ server VÔ HẠN -> server chết thì lần chạy treo tới timeout (02/12: mất 40 phút/lần). Chờ tối đa 120 s.
+# client openpi chờ server VÔ HẠN -> server chết thì lần chạy treo tới timeout. Chờ tối đa 120 s.
 for _ in range(60):
     try:
         socket.create_connection((args.host, args.port), timeout=2).close(); break
@@ -428,246 +510,132 @@ for _ in range(60):
 else:
     print(f"[run] DỪNG: không kết nối được server Pi-0 {args.host}:{args.port} sau 120 s", flush=True)
     os._exit(3)
-client =websocket_client_policy.WebsocketClientPolicy(host=args.host, port=args.port)
+client = websocket_client_policy.WebsocketClientPolicy(host=args.host, port=args.port)
 print(f"[run] đã kết nối Pi-0 {args.host}:{args.port}", flush=True)
 
-
-def tcp_actual():
-    return U.fk(robot_q())
-
-
-def floor_lift(T, clear=0.005):
-    """Giới hạn vùng làm việc: nâng TCP thẳng đứng để điểm thấp nhất của 2F-85 (2 pad ±1,2 cm, từ 3,5 cm sau tới 3 cm
-    trước TCP, ngón mở 8,5 cm; thân ±4,5 cm, 3-13 cm sau TCP) cách mặt bàn >= clear."""
-    R, p = T[:3, :3], T[:3, 3]
-    w = 0.085 - 0.02
-    pads = [[sx * 0.012, sy * (w / 2 + 0.01), sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-0.035, 0.03)]
-    body = [[sx * 0.045, sy * 0.05, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-0.13, -0.03)]
-    z = float((p + np.array(pads + body) @ R.T)[:, 2].min())
-    if z < clear:
-        T = T.copy(); T[2, 3] += clear - z
-    return T
-
-
-guard = ReleaseGuard()
-palm = None
-palm_fallback = False
-if palm_g is not None:
-    spans = grip_spans(grip_demo)
-    if not palm_g.get("found") or len(palm_g.get("grasps", [])) != len(spans):
-        palm_fallback = True
-        print("[run] PALM không có tư thế kẹp (found=0): DD + PALM tính là HỎNG; robot chạy DemoDiffusion dự phòng để quay video",
-              flush=True)
-    else:
-        palm = PalmChain(palm_g["grasps"], [a for a, _ in spans])
-        for k, tl in enumerate(palm.tails):
-            print(f"[run] PALM ở đuôi, lần cầm {k}: khép tại bước {tl.t_c}, rẽ sang tư thế PALM từ bước {tl.t_b}; "
-                  f"TCP PALM {np.round(tl.Tg[:3, 3], 3)}, độ mở {palm_g['grasps'][k]['width_m'] * 100:.1f} cm", flush=True)
-
-place_d435(rigs["cam_wrist"], *wrist_cam_pose(tcp_actual())); physics(1)
-pi0_cam = f"cam{args.pi0_cam}"
+place_d435(wrist_rig, *wrist_cam_pose(tcp_actual())); physics(1)
 qF = F.solve_ik(tcp_actual(), F.HOME, iters=300)
-log = dict(tcp_target=[], tcp_actual=[], grip_cmd=[], obj=[], q=[], qF=[], infer_ms=[], chunks=[], q_grip=[], hold=[])
+log = dict(tcp_target=[], tcp_actual=[], grip_cmd=[], obj=[], q=[], qF=[], infer_ms=[], chunks=[], q_grip=[], src=[])
 chunk, k_chunk = None, OPEN_LOOP
 q_cmd = robot_q()
-q_hold = None
-grip_now = 0.0
-T_last = tcp_actual()
+grip_now = float(grip_demo[0])
+T_rez = None
+palm_rec = {}
+T_STEPS = N - HORIZON                                   # như bản gốc: while timestep < len(eef_pose_list) - 10
 t_wall = time.time()
-for t in range(N):
-    if k_chunk >= OPEN_LOOP:
-        k_chunk = 0
-        # trạng thái cho X: với PALM, đưa TCP thật về hệ của X (bỏ hiệu chỉnh của PALM ở bước trước)
-        qF = F.solve_ik(tcp_actual() @ (np.linalg.inv(palm.Delta) if palm else np.eye(4)), qF, iters=30)
-        img_ext, img_wrist = rgb(cams[pi0_cam]), rgb(cams["cam_wrist"])
-        obs = {"observation/exterior_image_1_left": image_tools.convert_to_uint8(image_tools.resize_with_pad(img_ext, 224, 224)),
-               "observation/wrist_image_left": image_tools.convert_to_uint8(image_tools.resize_with_pad(img_wrist, 224, 224)),
-               "observation/joint_position": qF.astype(np.float64),
-               "observation/gripper_position": np.array([np.clip(robot.data.joint_pos.torch[0, gid[0]].item() / U.GRIPPER_CLOSED, 0, 1)]),
-               "prompt": prompt}
-        acts = np.zeros((HORIZON, FULL_DIM)); qs = qF.copy()
-        for i in range(HORIZON):
-            j = min(t + 1 + i, N - 1)
-            v = F.velocity_ik(qs, F.pose_to_T(tcp[j])); acts[i, :7] = v; qs = F.step(qs, v)
-            acts[i, 7] = grip_demo[min(t + i, N - 1)]
-        obs["retargeted_actions"] = acts; obs["time"] = float(args.time_denoise)
-        t0 = time.time()
-        chunk = np.asarray(client.infer(obs)["actions"])[:, :8]
-        log["infer_ms"].append((time.time() - t0) * 1000); log["chunks"].append(chunk)
-    a = chunk[k_chunk]; k_chunk += 1
-    grip_cmd = 1.0 if a[7] > 0.5 else 0.0
-    qF = F.step(qF, a[:7])
-    T_tgt = F.fk(qF)
+for t in range(T_STEPS):
+    pt = None
     if palm is not None:
-        log.setdefault("tcp_x", []).append(to7(T_tgt)); log.setdefault("grip_x", []).append(grip_cmd)
-        T_tgt, grip_cmd = palm(t, T_tgt, grip_cmd)
-    qg_frac = robot.data.joint_pos.torch[0, gid].cpu().numpy() / U.GRIPPER_CLOSED
-    T_tgt, grip_cmd = guard(t, T_tgt, grip_cmd, qg_frac, T_last)
-    q_prev = q_cmd.copy()
-    if guard.hold:
-        # chờ càng mở: KHOÁ CỨNG lệnh khớp tại lệnh lúc bắt đầu nhả (không giải IK lại -> TCP không trôi, vật không bị quệt)
-        if q_hold is None:
-            q_hold = q_cmd.copy()
-        q_cmd = q_hold.copy()
-        T_tgt = T_last
+        if t == palm["s_b"]:
+            T_rez = tcp_actual()
+            # 2F-85 đối xứng: T_g và T_g·Rz(π) là CÙNG một cách cầm (cùng tâm, cùng trục kẹp, cùng hướng tiếp cận, chỉ
+            # đổi hai má). PALM gốc đặt gripper bay tự do nên dấu trục kẹp không quan trọng; trên cánh tay thì chọn dấu
+            # gần TCP lúc rẽ để khỏi quay cổ tay ~180° trong đoạn chuyển. low_z đối xứng -> pre_d không đổi; đoạn mang
+            # W(t) W(t_g)^-1 T_g nhân bên trái nên vẫn đúng.
+            RZ_PI = np.diag([-1.0, -1.0, 1.0, 1.0])
+            a0, a1 = rot_deg(T_rez[:3, :3], palm["Tg"][:3, :3]), rot_deg(T_rez[:3, :3], (palm["Tg"] @ RZ_PI)[:3, :3])
+            palm_rec.update(rot_to_Tg_deg=a0, rot_to_Tg_flip_deg=a1, flip_Tg=bool(a1 < a0))
+            if a1 < a0:
+                palm["Tg"] = palm["Tg"] @ RZ_PI; palm["T_pre"] = palm["T_pre"] @ RZ_PI
+            print(f"[run] PALM rẽ ở bước {t}: TCP -> T_g {a0:.0f}°, -> T_g·Rz(π) {a1:.0f}° => dùng "
+                  f"{'T_g·Rz(π)' if a1 < a0 else 'T_g'}", flush=True)
+        pt = palm_target(t, T_rez) if T_rez is not None else None
+    if pt is not None:                                  # đoạn PALM: Pi-0 tắt
+        T_tgt, grip_cmd = pt
+        k_chunk = OPEN_LOOP                             # ra khỏi đoạn -> gọi Pi-0 ngay với trạng thái thật
+        src = "palm"
     else:
-        q_hold = None
-        T_tgt = floor_lift(T_tgt)          # gripper không xuống dưới mặt bàn + 5 mm
-        for _ in range(3):                 # cổ tay/mặt bích cách mặt bàn >= ROBOT.WRIST_CLEAR, nếu không nâng TCP
-            q = robot_q()
-            for _ in range(4):
-                q, _ = U.ik_step(q, T_tgt, max_step=0.15)
-            lack = ROBOT.WRIST_CLEAR - float(U.joint_points(q)[2:6, 2].min())
-            if lack <= 0:
-                break
-            T_tgt = T_tgt.copy(); T_tgt[2, 3] += lack + 0.003
-        dq = q - q_prev; m = np.abs(dq).max() / 0.2
-        q_cmd = q_prev + (dq / m if m > 1 else dq)
+        if k_chunk >= OPEN_LOOP:
+            k_chunk = 0
+            qF = F.solve_ik(tcp_actual(), qF, iters=30)  # trạng thái robot thật (UR5e) -> Franka bóng
+            img_ext, img_wrist = rgb(cams[PI0_CAM]), rgb(cam_wrist)
+            obs = {"observation/exterior_image_1_left": image_tools.convert_to_uint8(image_tools.resize_with_pad(img_ext, 224, 224)),
+                   "observation/wrist_image_left": image_tools.convert_to_uint8(image_tools.resize_with_pad(img_wrist, 224, 224)),
+                   "observation/joint_position": qF.astype(np.float64),
+                   "observation/gripper_position": np.array([np.clip(robot.data.joint_pos.torch[0, gid[0]].item() / U.GRIPPER_CLOSED, 0, 1)]),
+                   "prompt": prompt}
+            acts = np.zeros((HORIZON, FULL_DIM)); qs = qF.copy()
+            for i in range(HORIZON):                    # create_action_dict(cartesian_position) nối tiếp từ trạng thái hiện tại
+                v = F.velocity_ik(qs, T_demo[min(t + 1 + i, N - 1)]); acts[i, :7] = v; qs = F.step(qs, v)
+            acts[:, 7] = grip_demo[t:t + HORIZON] if t + HORIZON < N else grip_demo[-HORIZON:]
+            obs["retargeted_actions"] = acts; obs["time"] = float(args.time_denoise)
+            t0 = time.time()
+            chunk = np.asarray(client.infer(obs)["actions"])[:, :8]
+            log["infer_ms"].append((time.time() - t0) * 1000); log["chunks"].append(chunk)
+        a = chunk[k_chunk]; k_chunk += 1
+        grip_cmd = 1.0 if a[7] > 0.5 else 0.0
+        qF = F.step(qF, a[:7])
+        T_tgt = F.fk(qF)
+        src = "dd"
+    if palm is not None and t == palm["s_cl"] - 1:
+        Ta_ = tcp_actual()
+        palm_rec["reach_err_cm"] = float(np.linalg.norm(Ta_[:3, 3] - palm["Tg"][:3, 3]) * 100)
+        palm_rec["reach_err_deg"] = rot_deg(Ta_[:3, :3], palm["Tg"][:3, :3])
+    q_prev = q_cmd.copy()
+    q = robot_q()
+    for _ in range(4):
+        q, _ = U.ik_step(q, T_tgt, max_step=0.15)
+    dq = q - q_prev; m = np.abs(dq).max() / 0.2
+    q_cmd = q_prev + (dq / m if m > 1 else dq)
     for s in range(SUB):
-        # gripper đóng theo dốc 0,3 s, mở theo dốc 0,6 s (lệnh bước làm ngón PD giật, quệt/hất vật)
+        # gripper đóng theo dốc 0,3 s, mở theo dốc 0,6 s (tốc độ 2F-85 thật)
         rate = PHYS_DT / (0.3 if grip_cmd > grip_now else 0.6)
         grip_now += float(np.clip(grip_cmd - grip_now, -rate, rate))
         set_targets(q_prev + (s + 1) / SUB * (q_cmd - q_prev), grip_now)
         robot.write_data_to_sim(); sim.step(render=(s == SUB - 1)); robot.update(PHYS_DT)
         for _, ro in objs: ro.update(PHYS_DT)
-    T_last = T_tgt.copy()
     Ta = tcp_actual()
-    place_d435(rigs["cam_wrist"], *wrist_cam_pose(Ta))      # D435 cổ tay đi theo gripper
+    place_d435(wrist_rig, *wrist_cam_pose(Ta))          # D435 cổ tay đi theo gripper
     log["tcp_target"].append(to7(T_tgt)); log["tcp_actual"].append(to7(Ta)); log["grip_cmd"].append(grip_cmd)
-    log["obj"].append(obj_poses()); log["q"].append(robot_q()); log["qF"].append(qF.copy())
-    log["q_grip"].append(robot.data.joint_pos.torch[0, gid].cpu().numpy().copy()); log["hold"].append(guard.hold)
+    log["obj"].append(obj_poses()); log["q"].append(robot_q()); log["qF"].append(qF.copy()); log["src"].append(src == "palm")
+    log["q_grip"].append(robot.data.joint_pos.torch[0, gid].cpu().numpy().copy())
+    if not np.isfinite(log["q_grip"][-1]).all() or np.abs(log["q_grip"][-1]).max() > 1.0:
+        stop(f"[run] DỪNG: gripper mất ổn định ở bước {t} (khớp ngón {np.round(log['q_grip'][-1], 2).tolist()})")
     if not args.no_video:
-        txt = f"{mode} | {prompt} | t={t / CTRL_HZ:5.2f}s grip={'CLOSE' if grip_cmd > 0.5 else 'open'}"
-        if palm_fallback:
-            txt += " | PALM: KHONG CO TU THE -> chay DD du phong (tinh la HONG)"
-        elif palm is not None:
-            txt += " | PALM o duoi"
-        if guard.phase in ("open", "ret"):
-            txt += f" | tha: {'khoa canh tay cho cang mo' if guard.phase == 'open' else 'rut ra'}"
-        views = [label(rgb(cams[n]), (f"{n} (D435)" + (" -> Pi-0" if n == pi0_cam else "")) + (f"  {txt}" if n == "cam1" else ""))
-                 for n in ("cam1", "cam2", "cam3")] + [label(rgb(cams["cam_wrist"]), "wrist D435 -> Pi-0")]
-        Image.fromarray(grid(views)).save(os.path.join(fdir, f"{t:05d}.png"))
+        txt = f"{mode} | t={t / CTRL_HZ:5.2f}s grip={'CLOSE' if grip_cmd > 0.5 else 'open'}"
+        if fail == "palm_no_pose":
+            txt += " | PALM: KHONG CO TU THE -> chay DD (tinh la HONG)"
+        elif src == "palm":
+            txt += " | PALM (Pi-0 tat)"
+        views = [label(tile(rgb(cams[n])), f"{n} (rig PALM)" + (" -> Pi-0" if n == PI0_CAM else "")) for n in RIG_NAMES]
+        views.append(label(tile(rgb(cam_wrist)), "wrist D435 -> Pi-0"))
+        info_img = np.zeros_like(views[0]); info_img = label(info_img, f"{args.task}\n{prompt}\n{txt}")
+        views.append(info_img)
+        Image.fromarray(np.concatenate([np.concatenate(views[:3], 1), np.concatenate(views[3:6], 1)], 0)).save(
+            os.path.join(fdir, f"{t:05d}.png"))
     if t % 30 == 0:
-        print(f"  t={t:4d}/{N} tcp err {np.linalg.norm(Ta[:3, 3] - T_tgt[:3, 3]) * 100:5.1f} cm  grip {grip_cmd:.0f}"
+        print(f"  t={t:4d}/{T_STEPS} [{src}] tcp err {np.linalg.norm(Ta[:3, 3] - T_tgt[:3, 3]) * 100:5.1f} cm  grip {grip_cmd:.0f}"
               + (f"  infer {np.mean(log['infer_ms'][-3:]):.0f} ms" if log["infer_ms"] else ""), flush=True)
 
 for _ in range(CTRL_HZ):
     physics(SUB, render_last=False)
-final = obj_poses()
 
-# ------------------------------------------------------------------ đánh giá
-res = dict(env=args.env, task=args.task, mode=mode, run=args.run, seed=seed, prompt=prompt, n_steps=N,
-           wall_s=round(time.time() - t_wall, 1), pi0_camera=pi0_cam, time_denoise=args.time_denoise)
-tt = np.array(log["tcp_target"]); ta = np.array(log["tcp_actual"]); dem = tcp[:, :3]
+# ------------------------------------------------------------------ ghi kết quả
+res = dict(env=args.env, task=args.task, mode=mode, run=args.run, seed=seed, prompt=prompt, n_steps=T_STEPS, n_demo=N,
+           wall_s=round(time.time() - t_wall, 1), pi0_camera=PI0_CAM, time_denoise=args.time_denoise, open_loop=OPEN_LOOP,
+           init_err_cm=init_err[0] * 100, init_err_deg=init_err[1])
+tt = np.array(log["tcp_target"]); ta = np.array(log["tcp_actual"]); dem = np.array([T[:3, 3] for T in T_demo[:len(ta)]])
 res["tcp_track_err_cm"] = dict(mean=float(np.linalg.norm(ta[:, :3] - tt[:, :3], axis=1).mean() * 100),
                                p90=float(np.percentile(np.linalg.norm(ta[:, :3] - tt[:, :3], axis=1), 90) * 100))
 res["deviation_from_demo_cm"] = float(np.linalg.norm(ta[:, :3] - dem, axis=1).mean() * 100)
-res["objects"] = []
-O = np.array(log["obj"])
-
-
-def soft_cap(z, cap, knee=0.75):
-    k = knee * cap; z = np.array(z, float); m = z > k
-    z[m] = k + (cap - k) * np.tanh((z[m] - k) / (cap - k))
-    return z
-
-
-for i, (o, _) in enumerate(objs):
-    gt_traj = np.array(o["pos_traj_15hz"]); gt_traj[:, 2] = soft_cap(gt_traj[:, 2], meta.get("z_cap", 0.55))
-    p0 = start_poses[i, :3]; pe = final[i, :3]
-    gt_lift = float(gt_traj[:, 2].max() - gt_traj[0, 2]); sim_lift = float(O[:, i, 2].max() - p0[2])
-    gt_move = float(np.linalg.norm(gt_traj[-1] - gt_traj[0]))
-    r = dict(name=o["name"], uid=o["uid"], main=o["main"], end_err_cm=float(np.linalg.norm(pe - gt_traj[-1]) * 100),
-             gt_move_cm=gt_move * 100, sim_move_cm=float(np.linalg.norm(pe - p0)) * 100, gt_lift_cm=gt_lift * 100,
-             sim_lift_cm=sim_lift * 100, fell_off_table=bool(pe[2] < -0.05),
-             follow_err_cm=float(np.linalg.norm(O[:, i, :3] - gt_traj[:len(O)], axis=1).mean() * 100))
-    if o["main"]:
-        lift_ok = gt_lift < 0.05 or sim_lift > 0.5 * gt_lift
-        move_ok = r["end_err_cm"] < max(5.0, 0.3 * gt_move * 100)
-        r["success_like_demo"] = bool(lift_ok and move_ok and not r["fell_off_table"])
-        res["success_like_demo"] = r["success_like_demo"]
-    res["objects"].append(r)
-
-moving = float(np.abs(O[-5:, :, :3] - O[-1:, :, :3]).max()) if len(O) >= 5 else 0.0
-if "success" in meta:      # điều kiện thành công của chính task (Arena / RoboLab), trong frame world của nguồn
-    T_wr = np.array(meta["T_world_robot"])
-    names = [o["uid"] for o, _ in objs]
-
-    def T_of(p7):
-        T = np.eye(4); T[:3, :3] = Rot.from_quat(p7[3:7]).as_matrix(); T[:3, 3] = p7[:3]; return T
-
-    def world(i):
-        return T_wr @ T_of(final[i])
-
-    def ang(Ra, Rb):
-        return float(np.linalg.norm(Rot.from_matrix(Ra @ Rb.T).as_rotvec()))
-
-    sc = meta["success"]
-    checks = []
-    if sc["kind"] == "in_container":
-        for a_, b_ in sc["pairs"]:
-            ia, ib_ = names.index(a_), names.index(b_)
-            Ta_, Tb_ = world(ia), world(ib_)
-            lo, hi = np.array(SCENE["objects"][b_]["bbox_obj"])
-            pa = (np.linalg.inv(Tb_) @ np.r_[Ta_[:3, 3], 1])[:3]          # tâm vật trong frame vật chứa
-            inside = bool((pa[:2] > lo[:2] + 0.005).all() and (pa[:2] < hi[:2] - 0.005).all() and lo[2] - 0.01 < pa[2] < hi[2] + 0.04)
-            checks.append(dict(object=a_, container=b_, inside=inside, pos_in_container=pa.round(3).tolist()))
-        ok = all(c["inside"] for c in checks)
-    elif sc["kind"] == "goal_pose":
-        i = names.index(sc["object"]); Tw = world(i)
-        zr = sc["z_range_world"]; Rg = Rot.from_quat(sc["quat_xyzw_world"]).as_matrix()
-        e = ang(Tw[:3, :3], Rg)
-        checks.append(dict(z_world=float(Tw[2, 3]), z_ok=bool(zr[0] <= Tw[2, 3] <= zr[1]), rot_err_rad=e, rot_ok=bool(e <= sc["tol_rad"])))
-        ok = checks[0]["z_ok"] and checks[0]["rot_ok"]
-    elif sc["kind"] == "lift_target":
-        i = names.index(sc["object"]); Tw = world(i); T0 = T_wr @ T_of(start_poses[i])
-        tgt = T0[:3, 3] + np.array(sc["delta_xyz"])
-        d = float(np.linalg.norm(Tw[:3, 3] - tgt)); lift = float(Tw[2, 3] - T0[2, 3])
-        checks.append(dict(dist_to_target_cm=d * 100, lift_cm=lift * 100))
-        ok = d <= sc["tol"] and lift >= sc["min_lift"]
-    elif sc["kind"] == "upright":
-        i = names.index(sc["object"]); Tw = world(i)
-        k = "xyz".index(sc["up_axis"]); e = float(np.arccos(np.clip(Tw[2, k], -1, 1)))
-        checks.append(dict(tilt_rad=e, z_world=float(Tw[2, 3])))
-        ok = e <= sc["tol_rad"] and Tw[2, 3] > meta["table_height_world"] - 0.05
-    elif sc["kind"] == "proximity":   # Arena AssemblyTask (peg / gear): gốc vật cách gốc đích <= tol mỗi trục (world)
-        Ta_, Tb_ = world(names.index(sc["object"])), world(names.index(sc["target"]))
-        d = np.abs(Ta_[:3, 3] - Tb_[:3, 3])
-        checks.append(dict(dx_cm=float(d[0] * 100), dy_cm=float(d[1] * 100), dz_cm=float(d[2] * 100)))
-        ok = bool((d <= np.array(sc["tol_xyz"])).all())
-    else:
-        raise ValueError(sc["kind"])
-    res["success"] = bool(ok and moving < 0.01)
-    res["success_rule"] = f"điều kiện success của task nguồn ({sc['kind']}), xét ở bước cuối, vật đứng yên"
-    res["success_checks"] = dict(kind=sc["kind"], items=checks, objects_moving_last_5_steps_m=moving)
-else:                      # hocap / hot3d: giống demo
-    res["success"] = bool(res.get("success_like_demo"))
-    res["success_rule"] = "giống demo: vật chính nhấc >= 50% demo, vị trí cuối lệch < 5 cm, không rơi khỏi bàn"
 if log["infer_ms"]:
     res["infer_ms_mean"] = float(np.mean(log["infer_ms"][1:] or log["infer_ms"]))
-res["release"] = guard.events
-if palm_fallback:
-    res.update(palm_found=False, fail="palm_no_pose", fallback_success=res["success"], success=False, palm=palm_g)
-if palm is not None:
-    pg = []
-    for k, tl in enumerate(palm.tails):
-        i_c = min(tl.t_c, len(ta) - 1)
-        Rg = tl.Tg[:3, :3]; Ra_ = Rot.from_quat(ta[i_c, 3:]).as_matrix()
-        g = palm_g["grasps"][k]
-        pg.append(dict(width_m=g["width_m"], nstar_mg=g["nstar_mg"], t_close=tl.t_c, t_release=tl.t_rel, t_blend=tl.t_b,
-                       reach_err_cm=float(np.linalg.norm(ta[i_c, :3] - tl.Tg[:3, 3]) * 100),
-                       reach_err_deg=float(np.degrees(np.arccos(np.clip((np.trace(Rg.T @ Ra_) - 1) / 2, -1, 1))))))
-    res.update(palm_found=True, palm=pg)
+    res["n_infer"] = len(log["infer_ms"])
+if fail is not None:
+    res["fail"] = fail
+res["gripper"] = dict(model="mimic", drive_joint=GRIP_DRIVE, effort_nm=args.grip_effort, stiffness=args.grip_stiffness,
+                     armature=args.grip_armature)
+if palm_g is not None:
+    res["palm_found"] = bool(palm_g.get("found"))
+    if palm is not None:
+        res["palm"] = dict(t_g=palm_g["t_g"], t_end=palm_g["t_end"], pre_d_m=palm["pre_d"], width_m=palm_g["width_m"],
+                           steps=dict(s_b=palm["s_b"], s_ap=palm["s_ap"], s_cl=palm["s_cl"], s_g=palm["s_g"], s_e=palm["s_e"]),
+                           gripper_low_z_at_Tg_m=palm["low_z_at_Tg"], **palm_rec)
 json.dump(res, open(os.path.join(out, "metrics.json"), "w"), indent=1)
 np.savez_compressed(os.path.join(out, "rollout.npz"), **{k: np.array(v) for k, v in log.items() if k != "chunks"},
-                    chunks=np.array(log["chunks"]) if log["chunks"] else np.zeros(0), demo_tcp=tcp, demo_grip=grip_demo)
-main = [r for r in res["objects"] if r.get("main")]
-print(f"[run] KẾT QUẢ {args.env}/{args.task} [{mode} run{args.run}]: success={res['success']}"
-      + (f" (PALM không có tư thế; DD dự phòng: {res.get('fallback_success')})" if palm_fallback else "")
-      + (f" {res['success_checks']['items']}" if "success_checks" in res else "")
-      + f"  bám TCP {res['tcp_track_err_cm']['mean']:.1f} cm"
-      + (f"  | {main[0]['name']}: lệch cuối {main[0]['end_err_cm']:.1f} cm, nâng {main[0]['sim_lift_cm']:.1f}/{main[0]['gt_lift_cm']:.1f} cm"
-         if main else ""), flush=True)
+                    chunks=np.array(log["chunks"]) if log["chunks"] else np.zeros(0), demo_eef=eef, demo_grip=grip_demo)
+print(f"[run] XONG {args.env}/{args.task} [{mode} run{args.run}]" + (f" fail={fail}" if fail else "")
+      + f"  bám TCP {res['tcp_track_err_cm']['mean']:.1f} cm", flush=True)
 if not args.no_video:
     encode(fdir, os.path.join(out, "video.mp4"))
     os.rmdir(fdir)
