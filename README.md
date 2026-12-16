@@ -349,6 +349,44 @@ Result files:
   `demo_eef`, `demo_grip`.
 - `grasp_eval.json`: the stages and metrics of [section 7](#7-scoring-palm-style-grasp-metrics).
 
+### 6.1. Highlighted results: DD + PALM vs. DD
+
+Overall, over all **44 scored tasks** (132 runs per method; scoring rules in [section 7](#7-scoring-palm-style-grasp-metrics)):
+
+| Metric | DD | DD + PALM | Δ = (DD + PALM) − DD [95 % CI] |
+|---|---|---|---|
+| grasp (on the object, in time) | 0.000 | 0.447 | +0.447 [+0.311, +0.591]* |
+| grasp and lift ≥ 1 cm | 0.000 | 0.348 | +0.348 [+0.220, +0.485]* |
+| **Hold** (no slip > 20 mm / 15° until the human stops carrying) | 0.000 | 0.205 | +0.205 [+0.091, +0.318]* |
+| **Task** (Hold and D_h ≤ 20 mm) | 0.000 | 0.182 | +0.182 [+0.068, +0.295]* |
+
+DD never grasped the object in any scored run (the gripper schedule derived from hand aperture closes too early, while the
+hand is still reaching). DD + PALM grasped in 45 % of runs and completed the whole task in 18 %, a significant gain. It is
+not uniform: in 11 of the 44 tasks PALM produces no grasp pose at all (`palm_no_pose`, counted as 0), and many other
+tasks end in a grasp that is correct but slips. The five tasks below are the ones where it works best. They were
+**selected from the 44** (all with Task = 3/3 for DD + PALM and 0/3 for DD, ranked by lift height), so they show what the
+method can do, not its typical result. Full per-task tables: `results/<env>/summary.md` and `results/TONG_HOP.md`
+(generated, not committed).
+
+| Task | Object, prompt | Hand | Method | pose | grasp | lift | Hold | Task | D_h (mm) | slip (mm / °) | lift (cm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `hocap_0004_G04_1` | bottle, "pick up the bottle and put it back down" | right | DD | 3/3 | 0/3 | 0/3 | 0/3 | 0/3 | – | – | – |
+| | | | **DD + PALM** | 3/3 | **3/3** | **3/3** | **3/3** | **3/3** | 2 | 0 / 0 | 31 |
+| `arena_04_lift_object` | cube, "pick up the cube and lift it up" | right | DD | 3/3 | 0/3 | 0/3 | 0/3 | 0/3 | – | – | – |
+| | | | **DD + PALM** | 3/3 | **3/3** | **3/3** | **3/3** | **3/3** | 6 | 5 / 6 | 29 |
+| `hocap_0005_G19_3` | green cup, "pick up the green cup and put it back down" | right | DD | 3/3 | 0/3 | 0/3 | 0/3 | 0/3 | – | – | – |
+| | | | **DD + PALM** | 3/3 | **3/3** | **3/3** | **3/3** | **3/3** | 3 | 0 / 0 | 29 |
+| `hocap_0002_G10_2` | small bottle, "pick up the small bottle and put it back down" | right | DD | 3/3 | 0/3 | 0/3 | 0/3 | 0/3 | – | – | – |
+| | | | **DD + PALM** | 3/3 | **3/3** | **3/3** | **3/3** | **3/3** | 8 | 1 / 1 | 26 |
+| `hocap_0000_G18_3` | shoe, "pick up the shoe and put it back down" | left | DD | 2/3 | 0/3 | 0/3 | 0/3 | 0/3 | – | – | – |
+| | | | **DD + PALM** | 3/3 | **3/3** | **3/3** | **3/3** | **3/3** | 0 | 0 / 1 | 25 |
+
+In all five, DD + PALM grasps in every run, within 8 mm of where the human hand touched the object (D_h), lifts it
+25–31 cm, and the object slips at most 5 mm / 6° relative to the gripper while being carried. Two of the five
+(`hocap_0002_G10_2`, `hocap_0000_G18_3`) are flagged `init_unreachable`: the UR5e could not reach the first retargeted pose,
+so the run continues anyway; they are still scored by physics. `hocap_0000_G18_3` is a left-hand demo. Each number
+is the median over 3 runs per method; the rollouts are in `results/<env>/<task>/{dd,dd_palm}/run<k>/` (`video.mp4`).
+
 ## 7. Scoring: PALM-style grasp metrics
 
 DD and DD + PALM are compared by **grasp metrics**, following PALM's evaluation (`tws/sim_replay.py`,
