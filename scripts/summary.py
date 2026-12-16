@@ -293,7 +293,7 @@ for env in E.ENVS:
     L = [f"# Chỉ số cầm nắm môi trường `{env}` (DD và DD + PALM, cách chấm của PALM)", "",
          "Mỗi ô tỉ lệ: số lần / số lần chấm được (3 lần mỗi cách). Tầng tích luỹ: có tư thế / lệnh khép → kẹp → nhấc → Hold; "
          "Task = Hold và D_h ≤ 20 mm. D_h, trượt, nhấc, đẩy: trung vị các lần có số đo (D_h, đẩy: lần kẹp được; trượt: lần "
-         "nhấc). Định nghĩa: `scripts/eval_grasp.py`, `README.md` mục 6. Video: `<task>/<cách>/run<k>/video.mp4`.", "",
+         "nhấc). Định nghĩa: `scripts/eval_grasp.py`, `README.md` mục 7. Video: `<task>/<cách>/run<k>/video.mp4`.", "",
          "| task | cách | có tư thế / lệnh khép | kẹp | nhấc | Hold | Task | D_h (mm) | trượt (mm / °) | nhấc (cm) | "
          "đẩy trước khi kẹp (mm) | ghi chú |",
          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -346,7 +346,7 @@ for env in E.ENVS:
 # ------------------------------------------------------------------ TONG_HOP
 O = ["# Tổng hợp: chỉ số cầm nắm của DemoDiffusion gốc (DD) và DemoDiffusion gốc + PALM gốc", "",
      "So sánh theo cách chấm của PALM (luận văn mục 5.1, 5.6; `tws/sim_replay.py`, `palm/grasp/report_stages.py`), không "
-     "so thành công / thất bại của task. Định nghĩa đầy đủ: `scripts/eval_grasp.py`, `README.md` mục 6. Bảng từng task: "
+     "so thành công / thất bại của task. Định nghĩa đầy đủ: `scripts/eval_grasp.py`, `README.md` mục 7. Bảng từng task: "
      "`results/<env>/summary.md`.", "",
      "- **Pha mang**: pha mang của người trong demo (GT, định nghĩa `tws/replay_select`); robot cùng nhịp thời gian với demo.",
      "- **Kẹp**: gripper khép xong, hai ngón dừng trên vật (không khép hết, không bị chặn), vật nằm giữa hai má; phải "

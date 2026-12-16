@@ -1,167 +1,175 @@
-# DD_PALM: DemoDiffusion và DemoDiffusion + PALM trên UR5e trong Isaac Lab
+# DD_PALM: DemoDiffusion and DemoDiffusion + PALM on a UR5e in Isaac Lab
 
-Repo này cho robot **UR5e + gripper Robotiq 2F-85** làm lại một thao tác người đã làm mẫu, trong mô phỏng Isaac Lab có
-vật lý. Đầu vào chỉ là **video người làm mẫu quay bằng 4 camera RealSense D435** (RGB + depth, 30 Hz). Hai cách được
-chạy và so sánh trên cùng task:
+This repo has a **UR5e arm with a Robotiq 2F-85 gripper** redo a manipulation that a human demonstrated, in a physics
+simulation in Isaac Lab. The only input is a **human demonstration video captured by 4 RealSense D435 cameras** (RGB +
+depth, 30 Hz). Two methods are run and compared on the same tasks:
 
-| Cách | Tên trong code | Ý tưởng |
+| Method | Name in code | Idea |
 |---|---|---|
-| **DD** | `dd` | [DemoDiffusion](https://github.com/demodiffusion/demodiffusion) giữ đúng code gốc: HaMeR → keypoint tay 3D → `save_eef_gripper` (tư thế mặt bích + độ khép gripper theo độ mở tay) → Pi-0 DROID khử nhiễu quanh quỹ đạo đó (`time` = 0,2). |
-| **DD + PALM** | `dd_palm` | Như DD, nhưng quanh lần cầm thì [PALM](https://github.com/datrich/PALM) (bản gốc) thay DD. PALM tự nhận thức tay, vật và pose vật từ RGB-D, dự đoán vùng chạm quan trọng, chọn tư thế kẹp 2F-85, rồi tiếp cận, khép và mang vật theo cổ tay người. Xong đoạn đó, điều khiển trả lại cho DD. |
+| **DD** | `dd` | [DemoDiffusion](https://github.com/demodiffusion/demodiffusion), with the original code unchanged: HaMeR → 3D hand keypoints → `save_eef_gripper` (flange pose + gripper closure from hand aperture) → Pi-0 DROID denoises around that trajectory (`time` = 0.2). |
+| **DD + PALM** | `dd_palm` | Like DD, but around the grasp, [PALM](https://github.com/datrich/PALM) (original) replaces DD. PALM perceives the hand, the object and the object pose from RGB-D, predicts the important contact regions, selects a 2F-85 grasp pose, then approaches, closes the gripper and carries the object following the human wrist. After that segment, control returns to DD. |
 
-> **Nguyên tắc:** mô hình **không bao giờ** dùng ground-truth (GT). Đầu vào của DD là keypoint HaMeR trên ảnh; đầu vào
-> của PALM là RGB-D của 4 camera. GT (pose và lưới vật, lưới tay, mask render) chỉ dùng để dựng cảnh, quay demo, chấm
-> điểm và đo sai số.
+> **Principle:** no model **ever** uses ground truth (GT). DD's input is HaMeR keypoints on the images; PALM's input is
+> the RGB-D of the 4 cameras. GT (object pose and mesh, hand mesh, rendered masks) is only used to build the scene,
+> render the demo, score the runs and measure errors.
 
-## Mục lục
+## Contents
 
-1. [Yêu cầu](#1-yêu-cầu)
-2. [Cài đặt](#2-cài-đặt)
-3. [Dữ liệu đầu vào](#3-dữ-liệu-đầu-vào)
+1. [Requirements](#1-requirements)
+2. [Installation](#2-installation)
+3. [Input data](#3-input-data)
 4. [Pipeline](#4-pipeline)
-5. [Cách chạy](#5-cách-chạy)
-6. [Ví dụ: `arena_04_lift_object`](#6-ví-dụ-arena_04_lift_object)
-7. [Cách chấm: chỉ số cầm nắm kiểu PALM](#7-cách-chấm-chỉ-số-cầm-nắm-kiểu-palm)
-8. [DemoDiffusion gốc trên UR5e](#8-demodiffusion-gốc-trên-ur5e)
-9. [PALM gốc](#9-palm-gốc)
-10. [Chỗ khác bản gốc](#10-chỗ-khác-bản-gốc)
-11. [Cấu trúc repo](#11-cấu-trúc-repo)
-12. [Ghi nhận](#12-ghi-nhận)
+5. [Running](#5-running)
+6. [Example: `arena_04_lift_object`](#6-example-arena_04_lift_object)
+7. [Scoring: PALM-style grasp metrics](#7-scoring-palm-style-grasp-metrics)
+8. [Original DemoDiffusion on the UR5e](#8-original-demodiffusion-on-the-ur5e)
+9. [Original PALM](#9-original-palm)
+10. [Differences from the originals](#10-differences-from-the-originals)
+11. [Repo layout](#11-repo-layout)
+12. [Acknowledgements](#12-acknowledgements)
+
+> **Language note:** the code comments, docstrings and generated reports (`results/**/summary.md`,
+> `results/TONG_HOP.md`) are written in Vietnamese. Some log messages are also Vietnamese (`XONG`, `DỪNG`; see
+> [section 5](#5-running)). File names such as `TONG_HOP.md` ("overall summary") are kept as they are.
 
 ---
 
-## 1. Yêu cầu
+## 1. Requirements
 
-- Linux, GPU NVIDIA **16 GB VRAM** trở lên (đã chạy trên RTX 4070 Ti SUPER 16 GB).
+- Linux, NVIDIA GPU with **16 GB VRAM** or more (tested on an RTX 4070 Ti SUPER 16 GB).
 - **Isaac Sim 6.0 + Isaac Lab 3.0.0b2** (Python 3.12).
-- Repo [DemoDiffusion](https://github.com/demodiffusion/demodiffusion) kèm các submodule: HaMeR (`collect/hamer`),
-  openpi (`deploy/openpi`), manimo (`deploy/manimo`).
-- Repo [PALM](https://github.com/datrich/PALM) cùng môi trường nhận thức của nó: WiLoR, FoundationPose, SAM 2,
+- The [DemoDiffusion](https://github.com/demodiffusion/demodiffusion) repo with its submodules: HaMeR
+  (`collect/hamer`), openpi (`deploy/openpi`), manimo (`deploy/manimo`).
+- The [PALM](https://github.com/datrich/PALM) repo and its perception environment: WiLoR, FoundationPose, SAM 2,
   Grounding DINO, MANO.
-- Mô hình **MANO** (tải từ <https://mano.is.tue.mpg.de>, cần đăng ký và đồng ý giấy phép).
-- USD của camera D435 (dùng để gắn camera cổ tay trong sim).
-- Dữ liệu demo: xin gói dựng sẵn hoặc tự dựng theo định dạng ở [mục 3](#3-dữ-liệu-đầu-vào).
+- The **MANO** model (download from <https://mano.is.tue.mpg.de>; registration and license agreement required).
+- The D435 camera USD (used to mount the wrist camera in the simulation).
+- Demo data: request the prebuilt package, or build your own in the format of [section 3](#3-input-data).
 
-Mức dùng GPU (16 GB), nên chạy từng thứ một:
+GPU memory use (16 GB); run one thing at a time:
 
-| Thành phần | VRAM | Ghi chú |
+| Component | VRAM | Note |
 |---|---|---|
-| HaMeR (bước 1) | ~12 GB | tắt server Pi-0 trước khi chạy |
-| Nhận thức PALM (bước 3) | gần hết GPU | tắt server Pi-0 trước khi chạy |
-| Server Pi-0 + một Isaac Lab (bước 4) | ~9 GB + ~4–5 GB | vừa đủ; không chạy hai Isaac cùng lúc khi Pi-0 đang bật |
+| HaMeR (step 1) | ~12 GB | stop the Pi-0 server first |
+| PALM perception (step 3) | almost the whole GPU | stop the Pi-0 server first |
+| Pi-0 server + one Isaac Lab (step 4) | ~9 GB + ~4–5 GB | just fits; do not run two Isaac instances while Pi-0 is on |
 
-## 2. Cài đặt
+## 2. Installation
 
-### 2.1. Repo này
+### 2.1. This repo
 
 ```bash
-git clone git@github.com:Veus09/DD_PALM.git ~/dd_palm_ws
+git clone -b dd-palm-ur5e git@github.com:datrich/PALM.git ~/dd_palm_ws
 cd ~/dd_palm_ws
 ```
 
-Mọi đường dẫn ngoài đều đặt trong `env.sh`. Mỗi biến có giá trị mặc định và có thể ghi đè bằng biến môi trường trước khi
-`source env.sh`:
+All external paths are set in `env.sh`. Each variable has a default and can be overridden with an environment variable
+before `source env.sh`:
 
-| Biến | Mặc định | Là gì |
+| Variable | Default | What it is |
 |---|---|---|
-| `LAB_VENV` | `~/fall26_envtest/.venv` | venv Isaac Lab 3 (chạy `run_robot.py`, `eval_grasp.py`, `summary.py`) |
-| `ISAAC_PYTHON` | `~/env_isaacsim6/bin/python` | Python của Isaac Sim 6.0 (chạy `00_build_robot.py`) |
-| `HAMER_PYTHON` | `~/miniconda3/envs/manimo-latest/bin/python` | env HaMeR của DemoDiffusion (bước 1, 2) |
-| `DEMODIFFUSION_DIR` | `~/demodiffusion` | repo DemoDiffusion |
-| `PALM_REPRO` | `~/palm_reproduce` | repo PALM |
-| `PALM_PERC` | `~/palm_perc` | thư mục môi trường nhận thức PALM (venv, repo phụ, MANO) |
-| `PALM_PYTHON` | `$PALM_PERC/.venv/bin/python` | Python nhận thức PALM (bước 3) |
-| `ARENA_DATA`, `HOCAP_DATA`, `HOT3D_DATA` | `~/{arena,hocap,hot3d}_ws_sim/human_data` | dữ liệu demo từng môi trường |
-| `D435_USD` | `~/d435_import/d435_1/completed435ros.usd` | USD camera D435 |
+| `LAB_VENV` | `~/fall26_envtest/.venv` | Isaac Lab 3 venv (runs `run_robot.py`, `eval_grasp.py`, `summary.py`) |
+| `ISAAC_PYTHON` | `~/env_isaacsim6/bin/python` | Isaac Sim 6.0 Python (runs `00_build_robot.py`) |
+| `HAMER_PYTHON` | `~/miniconda3/envs/manimo-latest/bin/python` | DemoDiffusion's HaMeR env (steps 1, 2) |
+| `DEMODIFFUSION_DIR` | `~/demodiffusion` | DemoDiffusion repo |
+| `PALM_REPRO` | `~/palm_reproduce` | PALM repo |
+| `PALM_PERC` | `~/palm_perc` | PALM perception environment (venv, auxiliary repos, MANO) |
+| `PALM_PYTHON` | `$PALM_PERC/.venv/bin/python` | PALM perception Python (step 3) |
+| `ARENA_DATA`, `HOCAP_DATA`, `HOT3D_DATA` | `~/{arena,hocap,hot3d}_ws_sim/human_data` | demo data per environment |
+| `D435_USD` | `~/d435_import/d435_1/completed435ros.usd` | D435 camera USD |
 
 ### 2.2. Isaac Sim 6.0 + Isaac Lab 3.0.0b2
 
-Cài theo hướng dẫn của [Isaac Lab](https://isaac-sim.github.io/IsaacLab/) vào một venv Python 3.12, rồi trỏ `LAB_VENV`
-tới venv đó. Venv này cần thêm `trimesh` (dùng khi chấm điểm); `pxr`, `numpy`, `scipy` đã có sẵn trong Isaac.
+Install following the [Isaac Lab](https://isaac-sim.github.io/IsaacLab/) guide into a Python 3.12 venv, then point
+`LAB_VENV` at it. This venv additionally needs `trimesh` (used for scoring); `pxr`, `numpy` and `scipy` ship with Isaac.
 
-Lắp robot một lần (tay UR5e + 2F-85 thành một USD, khớp gắn gripper đúng hướng, giữ khớp mimic của asset):
+Assemble the robot once (UR5e arm + 2F-85 into one USD, gripper mount joint oriented correctly, the asset's mimic joints
+kept):
 
 ```bash
 source env.sh
 $ISAAC_PYTHON scripts/00_build_robot.py        # -> assets/robot/ur5e_robotiq_2f85.usd
 ```
 
-### 2.3. DemoDiffusion: HaMeR và Pi-0
+### 2.3. DemoDiffusion: HaMeR and Pi-0
 
 ```bash
 git clone --recursive https://github.com/demodiffusion/demodiffusion.git ~/demodiffusion
 ```
 
-- **HaMeR** (bước 1, 2): cài theo `demodiffusion/collect/hamer/README.md` (dùng đúng submodule đã kèm), tải checkpoint
-  HaMeR / ViTPose / detectron2 (`fetch_demo_data.sh`). Env conda của nó được trỏ bằng `HAMER_PYTHON`; env này cần thêm
-  `scipy` và `scikit-learn`.
-- **Pi-0 DROID** (bước 4): cài openpi trong `demodiffusion/deploy/openpi` bằng `uv` như README của nó
-  (`GIT_LFS_SKIP_SMUDGE=1 uv sync`), tạo `.venv` trong thư mục đó. Checkpoint `pi0_droid` (~12 GB) được lấy từ
-  `~/.cache/openpi/openpi-assets/checkpoints/pi0_droid`; nếu chưa có, openpi tự tải từ `s3://openpi-assets`. Bật server:
+- **HaMeR** (steps 1, 2): install following `demodiffusion/collect/hamer/README.md` (use the bundled submodule) and
+  download the HaMeR / ViTPose / detectron2 checkpoints (`fetch_demo_data.sh`). Its conda env is referenced by
+  `HAMER_PYTHON`; this env additionally needs `scipy` and `scikit-learn`.
+- **Pi-0 DROID** (step 4): install openpi in `demodiffusion/deploy/openpi` with `uv` as in its README
+  (`GIT_LFS_SKIP_SMUDGE=1 uv sync`), which creates a `.venv` in that directory. The `pi0_droid` checkpoint (~12 GB) is
+  read from `~/.cache/openpi/openpi-assets/checkpoints/pi0_droid`; if absent, openpi downloads it from
+  `s3://openpi-assets`. Start the server:
 
   ```bash
-  bash scripts/serve_pi0.sh          # cổng 8000; tắt: pkill -f "serve_policy.py --port 8000"
+  bash scripts/serve_pi0.sh          # port 8000; stop: pkill -f "serve_policy.py --port 8000"
   ```
 
-  `run_batch.sh` tự bật và tắt server, nên thường không cần gọi tay.
+  `run_batch.sh` starts and stops the server itself, so you usually do not need to call this by hand.
 
-### 2.4. PALM và môi trường nhận thức
+### 2.4. PALM and the perception environment
 
 ```bash
 git clone https://github.com/datrich/PALM.git ~/palm_reproduce
 ```
 
-Repo PALM hiện chưa công khai. Muốn xin quyền truy cập repo và checkpoint mô hình M, liên hệ qua email ở
-[mục 3.1](#31-lấy-gói-dữ-liệu-đã-dựng-sẵn). Mã PALM không bị sửa. Môi trường nhận thức (`$PALM_PERC`) gồm:
+The PALM repo is not public yet. To request access to the repo and to the model-M checkpoint, contact the emails in
+[section 3.1](#31-getting-the-prebuilt-data-package). The PALM code is not modified. The perception environment
+(`$PALM_PERC`) consists of:
 
-- `.venv/`: Python 3.12, PyTorch có CUDA (đã dùng torch 2.11 + cu130), cùng các gói trong `requirements.txt` của PALM,
-  `scikit-learn` và `pybind11`.
+- `.venv/`: Python 3.12, PyTorch with CUDA (torch 2.11 + cu130 was used), the packages in PALM's `requirements.txt`,
+  `scikit-learn` and `pybind11`.
 - `repos/`:
-  - [WiLoR](https://github.com/rolpotamias/WiLoR), kèm `pretrained_models` và `mano_data/MANO_RIGHT.pkl`.
-  - [FoundationPose](https://github.com/NVlabs/FoundationPose): build phần mở rộng C++ `mycpp`, thiếu nó thì
-    `eval_objpose` lỗi ở `cluster_poses`.
-  - [SAM 2](https://github.com/facebookresearch/sam2), với checkpoint `sam2.1_hiera_base_plus.pt`.
+  - [WiLoR](https://github.com/rolpotamias/WiLoR), with `pretrained_models` and `mano_data/MANO_RIGHT.pkl`.
+  - [FoundationPose](https://github.com/NVlabs/FoundationPose): build the C++ extension `mycpp`; without it
+    `eval_objpose` fails in `cluster_poses`.
+  - [SAM 2](https://github.com/facebookresearch/sam2), with the checkpoint `sam2.1_hiera_base_plus.pt`.
   - [nvdiffrast](https://github.com/NVlabs/nvdiffrast).
-- Grounding DINO: cấu hình theo `palm/sim/target_id.py` của PALM.
-- `private_mano/`: `MANO_{LEFT,RIGHT}.pkl` bản không chumpy, `jreg.npz` (J_regressor 16 × 778 mỗi tay),
-  `mano_regions.npz` (vùng tay theo trọng số skinning). Hai file sau có thể tự dựng từ MANO.
-- Checkpoint mô hình M của PALM: `mh_A3f_l2r10_f0_s0`.
+- Grounding DINO: configured as in PALM's `palm/sim/target_id.py`.
+- `private_mano/`: `MANO_{LEFT,RIGHT}.pkl` without chumpy, `jreg.npz` (16 × 778 J_regressor per hand),
+  `mano_regions.npz` (hand regions from skinning weights). The last two can be rebuilt from MANO.
+- PALM's model-M checkpoint: `mh_A3f_l2r10_f0_s0`.
 
-Chạy bước 3 luôn bằng `env -u PYTHONPATH $PALM_PYTHON ...`, để venv này không lẫn gói của Isaac Lab.
+Always run step 3 with `env -u PYTHONPATH $PALM_PYTHON ...`, so that this venv does not mix with Isaac Lab's packages.
 
-## 3. Dữ liệu đầu vào
+## 3. Input data
 
-Repo này **chỉ đọc** dữ liệu. Demo được dựng và quay ở các workspace sim riêng; các workspace đó không nằm trong repo
-này.
+This repo **only reads** data. Demos are built and rendered in separate simulation workspaces that are not part of this
+repo.
 
-### 3.1. Lấy gói dữ liệu đã dựng sẵn
+### 3.1. Getting the prebuilt data package
 
-Dữ liệu đã render dùng trong nghiên cứu này không đưa lên GitHub, vì có hình học tay PALM và asset bị giới hạn license.
-Dữ liệu gồm 45 task: 3 `arena`, 37 `hocap`, 5 `hot3d`. Muốn tái lập kết quả, hãy gửi email để nhận link Google Drive:
+The rendered data used in this research is not on GitHub, because it contains PALM hand geometry and assets with
+restricted licenses. It covers 45 tasks: 3 `arena`, 37 `hocap`, 5 `hot3d`. To reproduce the results, email us to get a
+Google Drive link:
 
 - **taotau2109@gmail.com**
 - **buiminhtuandat@gmail.com**
 
-Trong email, ghi họ tên, đơn vị và mục đích sử dụng. Dữ liệu chỉ cấp cho **nghiên cứu phi thương mại**; người dùng phải
-giữ và tuân theo các license đi kèm trong thư mục `LICENSES/` của gói.
+In the email, give your name, affiliation and intended use. The data is provided for **non-commercial research only**;
+you must keep and comply with the licenses in the package's `LICENSES/` folder.
 
-Gói gồm bốn file `.tar`, giải nén cùng vào một thư mục, ví dụ `~/DD_PALM_data`:
+The package is four `.tar` files, to be extracted into one folder, e.g. `~/DD_PALM_data`:
 
-| File | Nội dung | Dung lượng |
+| File | Contents | Size |
 |---|---|---|
-| `DD_PALM_data_common.tar` | `d435/d435_1/` (USD camera D435), `LICENSES/` | ~11 MB |
-| `DD_PALM_data_arena.tar` | `arena_ws_sim/human_data/<3 task>/`, `arena_ws_sim/assets_usd/arena/{<3 task>, _deps}/` | ~0,8 GB |
-| `DD_PALM_data_hocap.tar` | `hocap_ws_sim/human_data/<37 task>/`, `hocap_ws_sim/assets_usd/hocap/` | ~4 GB |
-| `DD_PALM_data_hot3d.tar` | `hot3d_ws_sim/human_data/<5 task>/`, `hot3d_ws_sim/assets_usd/hot3d/` | ~0,4 GB |
+| `DD_PALM_data_common.tar` | `d435/d435_1/` (D435 camera USD), `LICENSES/` | ~11 MB |
+| `DD_PALM_data_arena.tar` | `arena_ws_sim/human_data/<3 tasks>/`, `arena_ws_sim/assets_usd/arena/{<3 tasks>, _deps}/` | ~0.8 GB |
+| `DD_PALM_data_hocap.tar` | `hocap_ws_sim/human_data/<37 tasks>/`, `hocap_ws_sim/assets_usd/hocap/` | ~4 GB |
+| `DD_PALM_data_hot3d.tar` | `hot3d_ws_sim/human_data/<5 tasks>/`, `hot3d_ws_sim/assets_usd/hot3d/` | ~0.4 GB |
 
-Mỗi task trong `human_data/` chỉ gồm `meta.json`, `demo_video.mp4`, `traj_0/rig4/` và `traj_0/processed_3d/` (định dạng
-ở [mục 3.2](#32-định-dạng-dữ-liệu)). Chỉ cần tải các env muốn chạy, cộng thêm `common`.
+Each task in `human_data/` contains only `meta.json`, `demo_video.mp4`, `traj_0/rig4/` and `traj_0/processed_3d/` (format
+in [section 3.2](#32-data-format)). Download only the environments you want to run, plus `common`.
 
 ```bash
 mkdir -p ~/DD_PALM_data
 for f in DD_PALM_data_*.tar; do tar -xf "$f" -C ~/DD_PALM_data; done
-python3 scripts/relocate_data.py ~/DD_PALM_data     # viết lại đường dẫn tuyệt đối trong meta.json / cams.json / *.usda
-# rồi đặt các biến mà script in ra, trước khi source env.sh:
+python3 scripts/relocate_data.py ~/DD_PALM_data     # rewrites absolute paths in meta.json / cams.json / *.usda
+# then set the variables the script prints, before sourcing env.sh:
 export ARENA_DATA=~/DD_PALM_data/arena_ws_sim/human_data
 export HOCAP_DATA=~/DD_PALM_data/hocap_ws_sim/human_data
 export HOT3D_DATA=~/DD_PALM_data/hot3d_ws_sim/human_data
@@ -169,125 +177,126 @@ export D435_USD=~/DD_PALM_data/d435/d435_1/completed435ros.usd
 source env.sh
 ```
 
-`meta.json` và USD trỏ tới asset bằng đường dẫn tuyệt đối. Nếu bỏ qua `relocate_data.py`, `run_robot.py` sẽ DỪNG vì
-thiếu asset.
+`meta.json` and the USD files refer to assets by absolute path. If you skip `relocate_data.py`, `run_robot.py` STOPS
+because of missing assets.
 
-### 3.2. Định dạng dữ liệu
+### 3.2. Data format
 
-Phần này dành cho người muốn tự dựng task mới theo cùng định dạng. Đã dùng ba môi trường:
+This part is for anyone who wants to build new tasks in the same format. Three environments have been used:
 
-| `env` | Nguồn | Biến đường dẫn |
+| `env` | Source | Path variable |
 |---|---|---|
-| `arena` | IsaacLab-Arena / RoboLab (bàn + vật USD thật) | `ARENA_DATA` |
+| `arena` | IsaacLab-Arena / RoboLab (real USD table + objects) | `ARENA_DATA` |
 | `hocap` | HO-Cap | `HOCAP_DATA` |
 | `hot3d` | HOT3D | `HOT3D_DATA` |
 
-Muốn thêm môi trường mới thì thêm một dòng vào `ENVS` trong `src/ddpalm/envs.py`.
+To add a new environment, add one line to `ENVS` in `src/ddpalm/envs.py`.
 
-Mỗi task là một thư mục `<data>/<task>/`:
+Each task is a folder `<data>/<task>/`:
 
 ```
 <task>/
-  meta.json                 mô tả cảnh và task
-  demo_video.mp4            video demo (để so với video robot)
-  traj_0/rig4/              4 D435 đặt theo rig camera của PALM, 30 Hz
-    cams.json               W, H, K (pinhole 640×480), cams[i].T_world_cam (quy ước OpenCV), ...
-    cam0..cam3/{rgb,depth,mask}/%05d.*      cam0 = camera gửi cho Pi-0 (góc trước-bên như bài DemoDiffusion)
-    DONE                    đánh dấu đã quay xong
-  traj_0/processed_3d/      GT, CHỈ để chấm và kiểm (không vào mô hình)
-    demo_obj_pose.npy       (số vật, N, 4, 4) pose vật theo thời gian, hệ đế robot, 15 Hz
-    demo_hand_mesh.npz | demo_palm_skin.npz   lưới tay demo (vertices, visible)
-    gt_righthand_3d_keypoints.npy             21 keypoint tay GT (chỉ để báo sai số HaMeR)
+  meta.json                 description of the scene and task
+  demo_video.mp4            demo video (to compare with the robot video)
+  traj_0/rig4/              4 D435 placed as PALM's camera rig, 30 Hz
+    cams.json               W, H, K (pinhole 640×480), cams[i].T_world_cam (OpenCV convention), ...
+    cam0..cam3/{rgb,depth,mask}/%05d.*      cam0 = the camera sent to Pi-0 (front-side view, as in the DemoDiffusion paper)
+    DONE                    marks that rendering has finished
+  traj_0/processed_3d/      GT, ONLY for scoring and checks (never fed to a model)
+    demo_obj_pose.npy       (num objects, N, 4, 4) object pose over time, robot-base frame, 15 Hz
+    demo_hand_mesh.npz | demo_palm_skin.npz   demo hand mesh (vertices, visible)
+    gt_righthand_3d_keypoints.npy             21 GT hand keypoints (only to report HaMeR error)
 ```
 
-Các khoá `meta.json` mà code dùng:
+The `meta.json` keys that the code uses:
 
-| Khoá | Ý nghĩa |
+| Key | Meaning |
 |---|---|
 | `hand` | `"right"` / `"left"` |
-| `prompt` | câu lệnh gửi Pi-0 |
-| `T_world_robot` | 4×4, đổi từ hệ đế robot về world của môi trường nguồn |
-| `floor_z_robot` | độ cao sàn trong hệ đế robot |
-| `background_usd` | (`arena`) USD nền: bàn, phòng |
-| `tables_robot` | (`hocap`, `hot3d`) danh sách bàn hộp: `center`, `size_xy_world`, `yaw` |
-| `objects[]` | `uid`, `name`, `usd`, `mass`, `T_robot_obj_start`, `main` (vật chính), tuỳ chọn `kinematic`, `display_color` |
-| `demo_events` | (tuỳ chọn) mốc cầm / thả của demo, chỉ để báo cáo |
+| `prompt` | the instruction sent to Pi-0 |
+| `T_world_robot` | 4×4, maps the robot-base frame to the source environment's world |
+| `floor_z_robot` | floor height in the robot-base frame |
+| `background_usd` | (`arena`) background USD: table, room |
+| `tables_robot` | (`hocap`, `hot3d`) list of box tables: `center`, `size_xy_world`, `yaw` |
+| `objects[]` | `uid`, `name`, `usd`, `mass`, `T_robot_obj_start`, `main` (the target object), optional `kinematic`, `display_color` |
+| `demo_events` | (optional) grasp / release marks of the demo, for reporting only |
 
-Quy ước: mọi thứ ở hệ đế robot (mặt bàn z = 0), ma trận 4×4 theo vector cột, quaternion của Isaac Lab 3 theo thứ tự
-**xyzw**.
+Conventions: everything is in the robot-base frame (table surface z = 0), 4×4 matrices act on column vectors, and
+Isaac Lab 3 quaternions are ordered **xyzw**.
 
 ## 4. Pipeline
 
 ```
 <data>/<task>/ : meta.json, demo_video.mp4, traj_0/rig4 (RGB-D 4 D435, 30 Hz)
    │
-   ├─ 1  scripts/1_dd_hamer.py      khung 0, 2, 4, ... (15 Hz): detectron2 → ViTPose → HaMeR trên từng camera,
-   │                                triangulate_with_ransac GỐC qua 4 camera → righthand_3d_keypoints.npy
-   ├─ 2  scripts/2_dd_retarget.py   save_eef_gripper GỐC → eef_pose.npy, retarget_gripper_action.npy
+   ├─ 1  scripts/1_dd_hamer.py      frames 0, 2, 4, ... (15 Hz): detectron2 → ViTPose → HaMeR on each camera,
+   │                                ORIGINAL triangulate_with_ransac over 4 cameras → righthand_3d_keypoints.npy
+   ├─ 2  scripts/2_dd_retarget.py   ORIGINAL save_eef_gripper → eef_pose.npy, retarget_gripper_action.npy
    │                                (work/<env>/<task>/dd/traj_0/processed_3d/)
-   └─ 3  scripts/3_palm.py          PALM gốc → work/<env>/<task>/palm_grasp.json
-            1a fit_mano (WiLoR 4 camera + khớp MANO với depth)   1b target_id (Grounding DINO + SAM 2)
-            1c eval_objpose (FoundationPose, lưới dựng từ depth)  2 tiếp xúc tay–vật
-            3 perc_source → perc_m (mô hình M + tay) → select (2F-85, C1); t_g / t_end; cổ tay W(t)
+   └─ 3  scripts/3_palm.py          original PALM → work/<env>/<task>/palm_grasp.json
+            1a fit_mano (WiLoR on 4 cameras + MANO fit to depth)   1b target_id (Grounding DINO + SAM 2)
+            1c eval_objpose (FoundationPose, mesh built from depth)  2 hand–object contact
+            3 perc_source → perc_m (model M + hand) → select (2F-85, C1); t_g / t_end; wrist W(t)
    ▼
- 4  scripts/run_robot.py    UR5e trong Isaac Lab ↔ server Pi-0 mỗi 8 bước  [--palm: đoạn PALM, Pi-0 tắt]
+ 4  scripts/run_robot.py    UR5e in Isaac Lab ↔ Pi-0 server every 8 steps  [--palm: PALM segment, Pi-0 off]
       → results/<env>/<task>/{dd,dd_palm}/run<k>/{video.mp4, metrics.json, rollout.npz}
- 5  scripts/eval_grasp.py   chấm cú cầm và đoạn mang kiểu PALM (Hold, Task, D_h, trượt) → grasp_eval.json
- 6  scripts/summary.py      → results/<env>/summary.md, results/TONG_HOP.md (so DD với DD + PALM)
+ 5  scripts/eval_grasp.py   scores the grasp and the carry, PALM style (Hold, Task, D_h, slip) → grasp_eval.json
+ 6  scripts/summary.py      → results/<env>/summary.md, results/TONG_HOP.md (DD vs DD + PALM)
 ```
 
-Bước 1–3 chỉ chạy một lần cho mỗi task. Bước 4–6 chạy lại được bao nhiêu lần tuỳ ý.
+Steps 1–3 run once per task. Steps 4–6 can be repeated as often as you like.
 
-## 5. Cách chạy
+## 5. Running
 
 ```bash
 source env.sh
 
-# Bước 1–3: chuẩn bị đầu vào mô hình. Pi-0 phải TẮT (GPU).
+# Steps 1–3: prepare the model inputs. Pi-0 must be OFF (GPU).
 $HAMER_PYTHON scripts/1_dd_hamer.py    --env arena --tasks <task> [<task> ...]   # [--no_video]
 $HAMER_PYTHON scripts/2_dd_retarget.py --env arena --tasks <task> [<task> ...]
 env -u PYTHONPATH $PALM_PYTHON scripts/3_palm.py --env arena --tasks <task> [...] # [--steps prep,stage1,contact,grasp]
 
-# Bước 4–6: chạy robot N lần mỗi cách, rồi chấm và tổng hợp. Server Pi-0 được bật / tắt tự động.
+# Steps 4–6: run the robot N times per method, then score and summarize. The Pi-0 server is started / stopped automatically.
 bash scripts/run_batch.sh arena 3 <task> [<task> ...]
 ```
 
 `run_batch.sh <env> [N] [task ...]`:
-- Bỏ trống task thì chạy mọi task của env đã có `eef_pose.npy`.
-- **Xoá `results/<env>/<task>/` trước khi chạy**, nên mỗi lần chỉ còn kết quả mới nhất.
-- Lần thứ k chạy DD rồi DD + PALM, cùng `--seed k`, sau đó gọi `eval_grasp.py` và `summary.py`.
-- Biến môi trường:
-  - `MODES=dd_palm`: chỉ chạy lại DD + PALM, giữ kết quả DD.
-  - `RESUME=1`: chạy tiếp sau khi bị ngắt; không xoá, bỏ qua các lần đã có `metrics.json` + `video.mp4`.
-  - `KEEP_SERVER=1`: không tắt server Pi-0 khi xong, dùng khi nối nhiều batch.
-- Log: `results/<env>/logs/<task>_<cách>_run<k>.txt`. Mỗi lần chạy in một dòng `XONG ...`; nếu dừng giữa chừng thì in
-  `DỪNG: ...`.
+- With no tasks, it runs every task of the env that has an `eef_pose.npy`.
+- It **deletes `results/<env>/<task>/` before running**, so only the latest results remain.
+- Run k runs DD then DD + PALM with the same `--seed k`, then calls `eval_grasp.py` and `summary.py`.
+- Environment variables:
+  - `MODES=dd_palm`: rerun only DD + PALM, keeping the DD results.
+  - `RESUME=1`: resume after an interruption; nothing is deleted, and runs that already have `metrics.json` +
+    `video.mp4` are skipped.
+  - `KEEP_SERVER=1`: leave the Pi-0 server running when done, for chaining several batches.
+- Logs: `results/<env>/logs/<task>_<method>_run<k>.txt`. Each run prints one `XONG ...` ("done") line; if it stops
+  midway it prints `DỪNG: ...` ("stopped").
 
-Chạy lẻ và chấm lại:
+Single runs and re-scoring:
 
 ```bash
-python scripts/run_robot.py --env arena --task <task> [--palm] --run 1 [--gui]   # một lần chạy (server Pi-0 phải bật)
-python3 scripts/eval_grasp.py [--env hocap] [--tasks ...] [--refresh]            # chấm lại từ rollout.npz, không chạy robot
-python3 scripts/summary.py                                                        # dựng lại các bảng tổng hợp
+python scripts/run_robot.py --env arena --task <task> [--palm] --run 1 [--gui]   # one run (the Pi-0 server must be on)
+python3 scripts/eval_grasp.py [--env hocap] [--tasks ...] [--refresh]            # re-score from rollout.npz, no robot run
+python3 scripts/summary.py                                                        # rebuild the summary tables
 ```
 
-Các tuỳ chọn hay dùng của `run_robot.py`:
+Commonly used options of `run_robot.py`:
 
-| Tuỳ chọn | Mặc định | Ý nghĩa |
+| Option | Default | Meaning |
 |---|---|---|
-| `--palm` | tắt | DD + PALM thay vì DD |
-| `--run`, `--seed` | 1, = `--run` | số thứ tự lần chạy (thư mục `run<k>`) và seed |
-| `--time_denoise` | 0,2 | `time` khử nhiễu của DemoDiffusion |
-| `--gripper_threshold` | 0,2 | ngưỡng nhị phân hoá gripper của demo |
-| `--grip_effort`, `--grip_stiffness`, `--grip_armature` | 10 N·m, 1000, 0,005 | `finger_joint` của 2F-85 |
-| `--gui`, `--no_video` | tắt | mở cửa sổ Isaac / không ghi video |
+| `--palm` | off | DD + PALM instead of DD |
+| `--run`, `--seed` | 1, = `--run` | run index (folder `run<k>`) and seed |
+| `--time_denoise` | 0.2 | DemoDiffusion's denoising `time` |
+| `--gripper_threshold` | 0.2 | threshold used to binarize the demo gripper |
+| `--grip_effort`, `--grip_stiffness`, `--grip_armature` | 10 N·m, 1000, 0.005 | 2F-85 `finger_joint` |
+| `--gui`, `--no_video` | off | open the Isaac window / do not record video |
 
-Trước mỗi batch nên xem một khung `video.mp4` cạnh `demo_video.mp4`. Cảnh robot phải giống cảnh demo: vật, màu, bàn,
-góc camera. Runner kiểm asset USD lúc khởi động và DỪNG nếu thiếu.
+Before each batch, look at one frame of `video.mp4` next to `demo_video.mp4`. The robot scene must match the demo scene:
+objects, colors, table, camera angles. The runner checks the USD assets at startup and STOPS if any is missing.
 
-## 6. Ví dụ: `arena_04_lift_object`
+## 6. Example: `arena_04_lift_object`
 
-Task: nhấc khối lập phương lên khoảng 30 cm, tay phải, prompt `"pick up the cube and lift it up"`.
+Task: lift a cube about 30 cm, right hand, prompt `"pick up the cube and lift it up"`.
 
 ```bash
 source env.sh
@@ -298,183 +307,190 @@ env -u PYTHONPATH $PALM_PYTHON scripts/3_palm.py --env arena --tasks $T
 bash scripts/run_batch.sh arena 3 $T
 ```
 
-Sau bước 1–3, thư mục `work/arena/arena_04_lift_object/` chứa:
+After steps 1–3, the folder `work/arena/arena_04_lift_object/` contains:
 
 ```
-meta.json                      bản chép meta của dữ liệu (các bước ghi thêm số đo kiểm vào đây)
-hamer_overlay.mp4              HaMeR 2D (xanh lá), điểm 3D chiếu lại (đỏ), GT (xanh dương, chỉ để xem)
+meta.json                      copy of the data's meta (the steps append check measurements to it)
+hamer_overlay.mp4              HaMeR 2D (green), reprojected 3D points (red), GT (blue, for viewing only)
 dd/calib/cam<i>_{intrinsics,extrinsics}.npy
 dd/traj_0/processed_3d/{hamer_kp2d.npz, righthand_3d_keypoints.npy, eef_pose.npy, retarget_gripper_action.npy}
-palm_grasp.json                found, t_g / t_end (khung 30 Hz), T_g (4×4), độ mở, quỹ đạo cổ tay, ...
+palm_grasp.json                found, t_g / t_end (30 Hz frames), T_g (4×4), aperture, wrist trajectory, ...
 ```
 
-Sau bước 4–6:
+After steps 4–6:
 
 ```
 results/arena/arena_04_lift_object/
   demo_video.mp4
   dd/run1..3/       {video.mp4, metrics.json, rollout.npz, grasp_eval.json}
   dd_palm/run1..3/  {video.mp4, metrics.json, rollout.npz, grasp_eval.json}
-results/arena/summary.md       bảng theo task + so sánh DD với DD + PALM + tư thế PALM
-results/TONG_HOP.md            tổng hợp mọi môi trường + lý do từng lần không giữ được vật
+results/arena/summary.md       per-task tables + DD vs DD + PALM comparison + PALM pose
+results/TONG_HOP.md            summary over all environments + the reason each run failed to hold the object
 ```
 
-Mỗi lần chạy mất khoảng 30 giây trên GPU 16 GB (không tính lúc khởi động Isaac); lần đầu tiên lâu hơn. Kết quả đã thu được với cấu hình
-trên (3 lần mỗi cách):
+Each run takes about 30 seconds on a 16 GB GPU (excluding Isaac startup); the first run takes longer. Results obtained
+with this configuration (3 runs per method):
 
-| Cách | có tư thế / lệnh khép | kẹp | nhấc | Hold | Task | D_h (mm) | trượt (mm / °) |
+| Method | pose / close command | grasp | lift | Hold | Task | D_h (mm) | slip (mm / °) |
 |---|---|---|---|---|---|---|---|
 | DD | 3/3 | 0/3 | 0/3 | 0/3 | 0/3 | – | – |
 | DD + PALM | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 6 | 5 / 6 |
 
-DD có ra lệnh khép nhưng lịch gripper theo độ mở tay khép quá sớm, khi tay còn đang với tới vật, nên không kẹp được.
-DD + PALM kẹp đúng chỗ người cầm và giữ khối suốt lúc nhấc.
+DD does issue a close command, but the gripper schedule derived from hand aperture closes too early, while the hand is
+still reaching for the object, so it cannot grasp. DD + PALM grasps exactly where the human held the cube and keeps it
+throughout the lift.
 
-Các tệp kết quả:
-- `metrics.json`: số đo của lần chạy (sai số tới tư thế đầu, sai số bám TCP, thời gian suy luận Pi-0, cấu hình gripper,
-  các mốc đoạn PALM) và `fail` nếu có: `init_unreachable` (không tới được `eef_pose[0]`, vẫn chạy để có video) hoặc
-  `palm_no_pose`.
-- `rollout.npz`: theo từng bước 15 Hz, gồm `tcp_target`, `tcp_actual` (xyz + quaternion xyzw), `grip_cmd`, `q_grip`
-  (khớp ngón), `obj` (pose các vật), `q` (khớp UR5e), `qF` (khớp Franka bóng), `src` (DD hay PALM điều khiển),
+Result files:
+- `metrics.json`: measurements of the run (error to the initial pose, TCP tracking error, Pi-0 inference time, gripper
+  configuration, the PALM segment's milestones) and `fail` if any: `init_unreachable` (could not reach `eef_pose[0]`; the
+  run still goes on to produce a video) or `palm_no_pose`.
+- `rollout.npz`: per 15 Hz step: `tcp_target`, `tcp_actual` (xyz + quaternion xyzw), `grip_cmd`, `q_grip` (finger
+  joint), `obj` (object poses), `q` (UR5e joints), `qF` (shadow Franka joints), `src` (whether DD or PALM was in control),
   `demo_eef`, `demo_grip`.
-- `grasp_eval.json`: các tầng và chỉ số ở [mục 7](#7-cách-chấm-chỉ-số-cầm-nắm-kiểu-palm).
+- `grasp_eval.json`: the stages and metrics of [section 7](#7-scoring-palm-style-grasp-metrics).
 
-## 7. Cách chấm: chỉ số cầm nắm kiểu PALM
+## 7. Scoring: PALM-style grasp metrics
 
-DD và DD + PALM được so bằng **thông số cầm nắm**, theo cách đánh giá của PALM (`tws/sim_replay.py`,
-`palm/grasp/report.py`, `report_stages.py`). `scripts/eval_grasp.py` chấm từ `rollout.npz` đã có, không cần chạy robot
-lại; GT chỉ dùng để chấm.
+DD and DD + PALM are compared by **grasp metrics**, following PALM's evaluation (`tws/sim_replay.py`,
+`palm/grasp/report.py`, `report_stages.py`). `scripts/eval_grasp.py` scores from the existing `rollout.npz`, with no
+need to rerun the robot; GT is used only for scoring.
 
-| Chỉ số | Định nghĩa ở đây | Trong PALM |
+| Metric | Definition here | In PALM |
 |---|---|---|
-| pha mang | pha mang của người trong demo GT (`tws/replay_select`: khối tâm cao ≥ 2 cm, đỉnh ≥ 3 cm, kéo dài ≥ 1 s; bắt đầu lúc vật rời bàn − 0,1 s). Robot chạy cùng nhịp thời gian với demo (bước t = khung 15 Hz thứ t) | đoạn phát lại từ t_g tới hết pha mang |
-| có tư thế | DD + PALM: `found`; DD: có lệnh khép gripper trước khi hết pha mang | `khong_co_tu_the` |
-| kẹp | lệnh khép kéo dài ≥ 0,4 s, `finger_joint` dừng trên vật (0,05–0,75 rad: không khép hết, không bị chặn), ≥ 5 điểm của vật nằm trong vùng hai má; đoạn kẹp phải bắt đầu trước lúc người bắt đầu mang + 1 s | lực hai má > 0,3 F (`khong_kep`) |
-| nhấc | khối tâm vật lên > 1 cm trong [t_c, hết pha mang) | `lifted` |
-| trượt | lệch tư thế vật so với thân gripper (hệ TCP), đo tại khối tâm, so với lúc bắt đầu kẹp t_c; lấy max (mm / độ) | như vậy (so với `base_link`) |
-| **Hold** | kẹp + nhấc + trượt ≤ 20 mm và ≤ 15° tới hết pha mang | kẹp + trượt ≤ 20 mm / 15° suốt phát lại |
-| D_h | trung bình khoảng cách từ các điểm chạm của hai má lên vật (lúc t_c) tới **vùng tay người chạm vật** (điểm mặt vật cách lưới tay GT ≤ 5 mm ở các khung đang cầm) | tới vùng chạm GT có nhãn độ quan trọng ≥ ngưỡng |
-| **Task** | Hold và D_h ≤ 20 mm (quét thêm 10 / 30 mm) | như vậy |
+| carry phase | the human's carry phase in the GT demo (`tws/replay_select`: center of mass ≥ 2 cm high, peak ≥ 3 cm, lasting ≥ 1 s; starts when the object leaves the table − 0.1 s). The robot runs in step with the demo (step t = 15 Hz frame t) | replay segment from t_g to the end of the carry phase |
+| pose | DD + PALM: `found`; DD: a gripper close command occurs before the carry phase ends | `khong_co_tu_the` ("no pose") |
+| grasp | close command lasting ≥ 0.4 s, `finger_joint` stops on the object (0.05–0.75 rad: not fully closed, not blocked), ≥ 5 object points inside the region between the two pads; the grasp segment must begin before the human starts carrying + 1 s | pad force > 0.3 F (`khong_kep`, "no grasp") |
+| lift | object center of mass rises > 1 cm within [t_c, end of carry phase) | `lifted` |
+| slip | object pose change relative to the gripper body (TCP frame), measured at the center of mass, relative to the moment the grasp begins t_c; the max is taken (mm / degrees) | same (relative to `base_link`) |
+| **Hold** | grasp + lift + slip ≤ 20 mm and ≤ 15° until the carry phase ends | grasp + slip ≤ 20 mm / 15° over the whole replay |
+| D_h | mean distance from the contact points of the two pads on the object (at t_c) to the **region where the human hand touches the object** (object-surface points within 5 mm of the GT hand mesh in the frames being held) | to the GT contact region with importance label ≥ threshold |
+| **Task** | Hold and D_h ≤ 20 mm (sweeping 10 / 30 mm as well) | same |
 
-Các tầng tích luỹ: có tư thế → kẹp → nhấc → Hold. Bảng so sánh dùng tỉ lệ trung bình theo task (mỗi task N lần) và hiệu
-ghép cặp (DD + PALM) − DD, với khoảng tin cậy 95 % bootstrap theo task (`*` = có ý nghĩa). D_h, trượt và độ nhấc lấy
-trung vị các lần thoả điều kiện. Hai quy ước:
-- DD + PALM không ra tư thế (`palm_no_pose`) thì tính 0 ở mọi tầng, dù robot vẫn chạy DD để có video.
-- Các lần `init_unreachable` vẫn được chấm theo vật lý; cột ghi chú đánh dấu các lần này.
+The stages are cumulative: pose → grasp → lift → Hold. The comparison tables use the per-task mean rate (N runs per
+task) and the paired difference (DD + PALM) − DD, with a 95 % bootstrap confidence interval over tasks (`*` =
+significant). D_h, slip and lift height are medians over the runs that satisfy the condition. Two conventions:
+- If DD + PALM produces no pose (`palm_no_pose`), the run counts as 0 at every stage, even though the robot still runs DD
+  to produce a video.
+- `init_unreachable` runs are still scored by physics; the notes column flags them.
 
-Khác PALM, cần biết khi đọc số:
-- Robot ở đây là cánh tay UR5e bám quỹ đạo, không phải gripper bay tự do bám cổ tay như `sim_replay`. Lực kẹp do giới
-  hạn mô-men `finger_joint` (10 N·m) quyết định, không phải 20 lần trọng lượng vật.
-- Vùng chạm của người dùng toàn bộ điểm chạm, vì vật mới không có nhãn độ quan trọng. Khi tay demo không chạm vật ở
-  một khung (tay tổng hợp của `arena`), lấy phần vật gần tay nhất (khoảng cách nhỏ nhất + 5 mm) và đánh dấu "vùng chạm
-  người xấp xỉ".
-- Gripper 2F-85 dùng khớp mimic của asset như gripper thật: chỉ `finger_joint` có PD (10 N·m), 5 khớp ngón còn lại bám
-  theo qua `PhysxMimicJointAPI`, nên hai ngón luôn cùng góc. Khớp ngón có armature 0,005 kg·m² (`--grip_armature`;
-  2F-85 thật truyền động vít, gần như không bị đẩy ngược). Armature nhỏ hơn thì mimic mất ổn định khi gripper bị ép vào
-  bàn. Khớp ngón ra ngoài [−1, 1] rad thì runner DỪNG và không ghi kết quả.
+Differences from PALM to keep in mind when reading the numbers:
+- The robot here is a UR5e arm tracking a trajectory, not a free-flying gripper tracking the wrist as in `sim_replay`. The
+  grip force is set by the `finger_joint` torque limit (10 N·m), not by 20 times the object's weight.
+- The contact region here is all contact points, because new objects have no importance labels. When the demo hand does
+  not touch the object in a frame (the synthetic hand of `arena`), the part of the object nearest the hand is used
+  (minimum distance + 5 mm) and marked "approximate human contact region".
+- The 2F-85 gripper uses the asset's mimic joints like the real gripper: only `finger_joint` has a PD controller
+  (10 N·m), and the other 5 finger joints follow via `PhysxMimicJointAPI`, so the two fingers always have the same
+  angle. The finger joint has armature 0.005 kg·m² (`--grip_armature`; the real 2F-85 has a screw drive that is almost
+  not back-drivable). A smaller armature makes the mimic unstable when the gripper is pressed against the table. If the
+  finger joint leaves [−1, 1] rad, the runner STOPS and writes no result.
 
-Đầu ra: `results/<env>/<task>/<cách>/run<k>/grasp_eval.json`, và bộ nhớ đệm vùng chạm người
-`results/<env>/<task>/human_contact_gt.npz` (`--refresh` để tính lại).
+Output: `results/<env>/<task>/<method>/run<k>/grasp_eval.json`, and the human-contact cache
+`results/<env>/<task>/human_contact_gt.npz` (`--refresh` recomputes it).
 
-## 8. DemoDiffusion gốc trên UR5e
+## 8. Original DemoDiffusion on the UR5e
 
-- Các hàm gốc được nạp **nguyên văn** từ `collect/hamer/preprocess.py` (`src/ddpalm/dd_orig.py`):
-  - `triangulate_with_ransac`: 100 vòng, ngưỡng 25 px.
-  - EMA α = 0,1.
-  - `save_eef_gripper`: z = (cổ tay → ngón cái) + (cổ tay → trung bình 4 đầu ngón), x = −(CA × BA), vị trí = cổ tay
-    − 6,2 cm theo z, gripper = 1 − độ mở tay / 8,5 cm.
-- Vòng lặp như `deploy/demodiffusion.py`: 15 Hz, `predict_action_horizon` 10, gripper demo nhị phân hoá ở 0,2, chạy tới
-  `N − 10`, khởi đầu tại `eef_pose[0]`. Pi-0 được gọi **mỗi 8 bước** với ảnh camera ngoài + cổ tay (224 px), 7 khớp,
-  độ mở gripper, prompt và 10 hành động retarget; chạy 8 hành động đầu, gripper > 0,5 thì khép.
-- Đổi robot: Pi-0 DROID ra vận tốc khớp Franka. Một **"Franka bóng"** (`src/ddpalm/droid_franka.py`, IK DROID tại
-  `pinch_site`) chạy song song, và UR5e bám điểm kẹp của nó. Trạng thái gửi Pi-0 là khớp của Franka bóng, đồng bộ từ TCP
-  thật của UR5e. `eef_pose` là pose `panda_link8` (manimo: `cartesian_position` = FK tới `panda_link8`), nên điểm kẹp
-  = eef ⊕ 0,1558 m theo z.
-- Cảnh: `arena` dùng USD nền thật + vật; `hocap` / `hot3d` dùng bàn hộp + vật tô màu như lúc quay demo. 4 camera ngoài
-  đặt đúng theo `rig4/cams.json`; thêm một D435 gắn cổ tay kiểu DROID.
+- The original functions are loaded **verbatim** from `collect/hamer/preprocess.py` (`src/ddpalm/dd_orig.py`):
+  - `triangulate_with_ransac`: 100 iterations, 25 px threshold.
+  - EMA α = 0.1.
+  - `save_eef_gripper`: z = (wrist → thumb) + (wrist → mean of the 4 fingertips), x = −(CA × BA), position = wrist
+    − 6.2 cm along z, gripper = 1 − hand aperture / 8.5 cm.
+- The loop follows `deploy/demodiffusion.py`: 15 Hz, `predict_action_horizon` 10, demo gripper binarized at 0.2, runs up
+  to `N − 10`, starts at `eef_pose[0]`. Pi-0 is called **every 8 steps** with the external + wrist camera images
+  (224 px), 7 joints, gripper opening, the prompt and the 10 retargeted actions; the first 8 actions are executed, and the
+  gripper closes if its value > 0.5.
+- Robot change: Pi-0 DROID outputs Franka joint velocities. A **"shadow Franka"** (`src/ddpalm/droid_franka.py`, DROID IK
+  at `pinch_site`) runs in parallel and the UR5e tracks its pinch point. The state sent to Pi-0 is the shadow Franka's
+  joints, synchronized from the UR5e's real TCP. `eef_pose` is the `panda_link8` pose (manimo: `cartesian_position` = FK to
+  `panda_link8`), so the pinch point = eef ⊕ 0.1558 m along z.
+- Scene: `arena` uses the real background USD + objects; `hocap` / `hot3d` use a box table + colored objects as when the
+  demo was rendered. The 4 external cameras are placed exactly as in `rig4/cams.json`; one D435 is mounted on the wrist
+  DROID-style.
 
-## 9. PALM gốc
+## 9. Original PALM
 
-Mã PALM không bị sửa. `scripts/3_palm.py` dựng `work/<env>/palm_sim/` theo bố cục dữ liệu của `palm.sim` (symlink tới
-ảnh rig4), rồi chạy:
+The PALM code is not modified. `scripts/3_palm.py` builds `work/<env>/palm_sim/` in the data layout of `palm.sim`
+(symlinks to the rig4 images), then runs:
 
-| Bước | Module / cấu hình | Ghi chú |
+| Step | Module / configuration | Note |
 |---|---|---|
-| 1a | `palm.sim.fit_mano --variants pc --free_gate 0.5` | WiLoR 4 camera + khớp MANO với depth |
-| 1b | `palm.sim.target_id --hand_filter --single_obj` | Grounding DINO + SAM 2: mask vật được dùng |
-| 1c | `palm.sim.eval_objpose --mesh recon --batched --graph 1 --recon_filter 1` | FoundationPose, lưới dựng từ depth, mask và tay dự đoán |
-| 2 | tiếp xúc, tổ hợp `pipe` (`--plane --pred 0.002,0,0.003 --tsm 8 --hmin 0.8`) | chép lại không GT: khung chấm là tay **dự đoán** gần cloud |
-| 3 | `perc_source --frames lift` → `perc_m` (`mh_A3f_l2r10_f0_s0`) → `perc_poses --mls 0.006 --tws-static` → `select` (2F-85, C1, ưu tiên cổ tay) | chép lại không GT: cảnh = hệ thế giới của demo (Tf = I) |
+| 1a | `palm.sim.fit_mano --variants pc --free_gate 0.5` | WiLoR on 4 cameras + MANO fit to depth |
+| 1b | `palm.sim.target_id --hand_filter --single_obj` | Grounding DINO + SAM 2: the object mask is used |
+| 1c | `palm.sim.eval_objpose --mesh recon --batched --graph 1 --recon_filter 1` | FoundationPose, mesh reconstructed from depth, mask and predicted hand |
+| 2 | contact, `pipe` combination (`--plane --pred 0.002,0,0.003 --tsm 8 --hmin 0.8`) | re-implemented without GT: the scoring frames are those where the **predicted** hand is near the cloud |
+| 3 | `perc_source --frames lift` → `perc_m` (`mh_A3f_l2r10_f0_s0`) → `perc_poses --mls 0.006 --tws-static` → `select` (2F-85, C1, wrist preferred) | re-implemented without GT: scene = the demo's world frame (Tf = I) |
 
-- **t_g / t_end**: định nghĩa `tws/replay_select` (pha mang đầu tiên: khối tâm cao ≥ 2 cm, đỉnh ≥ 3 cm, ≥ 1 s), tính
-  trên chuyển động vật **nhận thức**, không phải GT.
-- **Mang vật** như `tws/sim_replay`: TCP(t) = W(t) W(t_g)⁻¹ T_g, với W là khung giải phẫu cổ tay từ tay MANO dự đoán,
-  làm mịn Gauss σ = 1,5 khung.
-- **Trên robot** (`run_robot.py --palm`), quanh lần cầm PALM thay DD và Pi-0 tắt. Trình tự:
-  1. Chuyển trong 1 s tới T_g lùi một đoạn PRE_D theo hướng tiếp cận (PRE_D lớn nhất trong 8 / 5 / 3 / 0 cm mà không
-     chạm bàn).
-  2. Tiến thẳng tới T_g trong 0,4 s.
-  3. Khép gripper.
-  4. Mang vật theo W(t) tới t_end.
-  5. Trả lại DD: Pi-0 bật lại, bắt đầu từ trạng thái thật của robot.
-- `found = 0` thì ghi `fail = palm_no_pose` và robot chạy DD để có video; khi chấm, lần đó tính hỏng.
-- `palm_grasp.json` có thêm mục `checks_gt` (pose vật nhận thức so với GT, t_g so với t_g tính trên GT), chỉ để báo cáo.
+- **t_g / t_end**: defined as in `tws/replay_select` (first carry phase: center of mass ≥ 2 cm high, peak ≥ 3 cm, ≥ 1 s),
+  computed on the **perceived** object motion, not GT.
+- **Carrying the object** as in `tws/sim_replay`: TCP(t) = W(t) W(t_g)⁻¹ T_g, where W is the anatomical wrist frame from the
+  predicted MANO hand, Gaussian-smoothed with σ = 1.5 frames.
+- **On the robot** (`run_robot.py --palm`), around the grasp PALM replaces DD and Pi-0 is off. Sequence:
+  1. Move in 1 s to T_g backed off by PRE_D along the approach direction (PRE_D is the largest of 8 / 5 / 3 / 0 cm that
+     does not touch the table).
+  2. Move straight to T_g in 0.4 s.
+  3. Close the gripper.
+  4. Carry the object following W(t) until t_end.
+  5. Hand control back to DD: Pi-0 is turned back on, starting from the robot's real state.
+- If `found = 0`, it records `fail = palm_no_pose` and the robot runs DD to produce a video; in scoring, that run counts
+  as failed.
+- `palm_grasp.json` also has a `checks_gt` section (perceived object pose vs. GT, t_g vs. t_g computed on GT), for
+  reporting only.
 
-## 10. Chỗ khác bản gốc
+## 10. Differences from the originals
 
-| # | Chỗ khác | Lý do |
+| # | Difference | Reason |
 |---|---|---|
-| 1 | 4 D435 theo rig PALM; Pi-0 nhìn rig cam1 (trước-bên, +110° so với hướng về robot); cả rig được nâng dz theo từng task (tự chọn theo tầm nhìn tay + vật) | rig PALM thiết kế cho nhấc thấp; vật ở đây nhấc cao, tay ra khỏi khung của nhiều camera |
-| 2 | Demo quay 30 Hz; DD lấy mỗi 2 khung (15 Hz) | lựa chọn thiết kế: rig PALM quay 30 Hz, DD gốc chạy 15 Hz |
-| 3 | Gọi Pi-0 mỗi 8 bước (code gốc gọi mỗi bước) | lựa chọn thiết kế |
-| 4 | Tay trái: chỉ đổi dấu trục x, `x = +(CA × BA)`, vị trí giữ nguyên; keypoint HaMeR lật lại đúng vị trí ảnh | lựa chọn thiết kế |
-| 5 | Ảnh sim không có người, nên detectron2 hay trượt: thử hộp tay của khung trước (phóng × 4), rồi cả khung hình | bắt buộc |
-| 6 | Keypoint đưa vào triangulation theo (v, u) (hàm gốc đọc `y, x = kp`); khung < 2 camera inlier lấy khung gần nhất; khung không camera nào thấy tay thì không gọi `triangulate_with_ransac` | khớp định dạng gốc; tránh EMA kéo về gốc toạ độ; hàm gốc lỗi SVD với mảng rỗng |
-| 7 | `quat_to_rmat` thay bằng `Rotation.from_quat(q).as_matrix()` | scipy mới bỏ tham số `degrees` |
-| 8 | UR5e + 2F-85 bám Franka bóng; `eef_pose` (link8) → điểm kẹp + 0,1558 m | đổi robot |
-| 9 | PALM: `obj_T` = I và lưới giả cho `eval_objpose` (module gốc chỉ dùng chúng để chấm); tiếp xúc / `perc_*` / poses chép lại không GT | không đưa GT vào mô hình |
-| 10 | `jreg.npz`, `mano_regions.npz` tự dựng từ MANO | bản của tác giả không có sẵn |
-| 11 | Mô hình M cố định fold 0 | vật ngoài tập dữ liệu PALM, không có fold riêng |
-| 12 | Trong đoạn PALM, Pi-0 tắt: chuyển (1 s) → tiếp cận PRE_D (0,4 s) → khép (0,5 s) → mang tới t_end | lựa chọn thiết kế |
-| 13 | Tên vật bỏ hậu tố bộ dữ liệu (`hot3d`, `robolab`, `ycb`, ...) trước khi làm câu lệnh Grounding DINO | tên trong meta có hậu tố nguồn |
-| 14 | Lúc rẽ sang PALM chọn T_g hoặc T_g·Rz(π) (cùng tâm, trục kẹp, hướng tiếp cận; chỉ đổi hai má), cái nào gần TCP hiện tại hơn | 2F-85 đối xứng nên PALM không quy định chiều trục kẹp; trên cánh tay, chiều sai làm cổ tay quay ~180° trước khi gắp |
+| 1 | 4 D435 on PALM's rig; Pi-0 sees rig cam1 (front-side, +110° from the direction facing the robot); the whole rig is raised by dz per task (chosen automatically from hand + object visibility) | PALM's rig is designed for low lifts; objects here are lifted high and the hand leaves the frame of many cameras |
+| 2 | Demo captured at 30 Hz; DD takes every 2nd frame (15 Hz) | design choice: PALM's rig renders at 30 Hz, original DD runs at 15 Hz |
+| 3 | Pi-0 is called every 8 steps (the original calls it every step) | design choice |
+| 4 | Left hand: only the x-axis sign flips, `x = +(CA × BA)`, position unchanged; HaMeR keypoints are flipped back to the right image positions | design choice |
+| 5 | Simulated images contain no person, so detectron2 often misses: try the previous frame's hand box (enlarged × 4), then the whole frame | necessary |
+| 6 | Keypoints go into triangulation as (v, u) (the original function reads `y, x = kp`); frames with < 2 inlier cameras take the nearest frame; frames where no camera sees the hand do not call `triangulate_with_ransac` | match the original format; avoid the EMA pulling toward the origin; the original function fails in SVD on an empty array |
+| 7 | `quat_to_rmat` replaced by `Rotation.from_quat(q).as_matrix()` | newer scipy dropped the `degrees` parameter |
+| 8 | UR5e + 2F-85 tracks the shadow Franka; `eef_pose` (link8) → pinch point + 0.1558 m | robot change |
+| 9 | PALM: `obj_T` = I and a dummy mesh for `eval_objpose` (the original module only uses them for scoring); contact / `perc_*` / poses re-implemented without GT | keep GT out of the models |
+| 10 | `jreg.npz`, `mano_regions.npz` rebuilt from MANO | the authors' versions are not available |
+| 11 | Model M fixed to fold 0 | objects are outside PALM's dataset, so there is no fold of their own |
+| 12 | In the PALM segment, Pi-0 is off: move (1 s) → approach PRE_D (0.4 s) → close (0.5 s) → carry to t_end | design choice |
+| 13 | Dataset suffixes (`hot3d`, `robolab`, `ycb`, ...) are stripped from the object name before it is used as the Grounding DINO prompt | names in the meta carry a source suffix |
+| 14 | When switching to PALM, choose T_g or T_g·Rz(π) (same center, grasp axis and approach direction; only the two pads swap), whichever is closer to the current TCP | the 2F-85 is symmetric so PALM does not fix the sense of the grasp axis; on the arm, the wrong sense makes the wrist rotate ~180° before grasping |
 
-Không thêm khâu tự chế nào vào DD hay PALM: không chặn nhả gripper, không nâng sàn / cổ tay, không tự suy gripper từ độ
-mở tay ngoài công thức gốc.
+No home-made component is added to DD or PALM: no gripper-release guard, no floor / wrist lifting, no deriving the gripper
+from hand aperture beyond the original formula.
 
-## 11. Cấu trúc repo
+## 11. Repo layout
 
 ```
-env.sh                       đường dẫn + kích hoạt venv Isaac Lab
+env.sh                       paths + Isaac Lab venv activation
 scripts/
-  00_build_robot.py          lắp USD UR5e + 2F-85 (một lần)
-  1_dd_hamer.py              DD bước 1: HaMeR 4 camera + triangulate gốc
-  2_dd_retarget.py           DD bước 2: save_eef_gripper gốc
-  relocate_data.py           viết lại đường dẫn của gói dữ liệu sau khi giải nén (mục 3.1)
-  3_palm.py                  PALM gốc → palm_grasp.json
-  run_robot.py               một lần chạy robot (DD hoặc DD + PALM)
-  run_batch.sh               N lần × 2 cách + chấm + tổng hợp; tự quản server Pi-0
-  serve_pi0.sh               server Pi-0 DROID (openpi)
-  eval_grasp.py              chấm kiểu PALM → grasp_eval.json
-  summary.py                 bảng tổng hợp → results/<env>/summary.md, results/TONG_HOP.md
+  00_build_robot.py          assemble the UR5e + 2F-85 USD (once)
+  1_dd_hamer.py              DD step 1: HaMeR on 4 cameras + original triangulate
+  2_dd_retarget.py           DD step 2: original save_eef_gripper
+  relocate_data.py           rewrite the data package's paths after extraction (section 3.1)
+  3_palm.py                  original PALM → palm_grasp.json
+  run_robot.py               one robot run (DD or DD + PALM)
+  run_batch.sh               N runs × 2 methods + scoring + summary; manages the Pi-0 server
+  serve_pi0.sh               Pi-0 DROID server (openpi)
+  eval_grasp.py              PALM-style scoring → grasp_eval.json
+  summary.py                 summary tables → results/<env>/summary.md, results/TONG_HOP.md
 src/ddpalm/
-  dd_orig.py                 hàm gốc của DemoDiffusion (nạp nguyên văn)
-  envs.py                    đường dẫn dữ liệu / work / results theo env
+  dd_orig.py                 DemoDiffusion's original functions (loaded verbatim)
+  envs.py                    data / work / results paths per env
   robot.py, ur5e.py          UR5e + 2F-85: FK / IK, TCP
-  droid_franka.py            Franka bóng (IK DROID)
+  droid_franka.py            shadow Franka (DROID IK)
 configs/
-  hocap_collision_overrides.json   kiểu collision riêng cho vài vật HO-Cap
-  notes_<env>.md             ghi chú từng env, được chép vào TONG_HOP.md
-work/, results/, assets/     sinh ra khi chạy (không commit)
+  hocap_collision_overrides.json   custom collision type for a few HO-Cap objects
+  notes_<env>.md             per-env notes, copied into TONG_HOP.md
+work/, results/, assets/     generated at run time (not committed)
 ```
 
-## 12. Ghi nhận
+## 12. Acknowledgements
 
-Repo này dựa trên các công trình: [DemoDiffusion](https://github.com/demodiffusion/demodiffusion),
+This repo builds on: [DemoDiffusion](https://github.com/demodiffusion/demodiffusion),
 [PALM](https://github.com/datrich/PALM), [openpi / Pi-0](https://github.com/Physical-Intelligence/openpi),
 [HaMeR](https://github.com/geopavlakos/hamer), [WiLoR](https://github.com/rolpotamias/WiLoR),
 [FoundationPose](https://github.com/NVlabs/FoundationPose), [SAM 2](https://github.com/facebookresearch/sam2),
 [Grounding DINO](https://github.com/IDEA-Research/GroundingDINO), [MANO](https://mano.is.tue.mpg.de),
-[Isaac Lab](https://github.com/isaac-sim/IsaacLab), cùng dữ liệu [HO-Cap](https://irvlutd.github.io/HOCap/),
-[HOT3D](https://facebookresearch.github.io/hot3d/) và IsaacLab-Arena / RoboLab. Mỗi thành phần tuân theo giấy phép
-riêng của nó.
+[Isaac Lab](https://github.com/isaac-sim/IsaacLab), and the [HO-Cap](https://irvlutd.github.io/HOCap/) and
+[HOT3D](https://facebookresearch.github.io/hot3d/) datasets plus IsaacLab-Arena / RoboLab. Each component is subject to
+its own license.
