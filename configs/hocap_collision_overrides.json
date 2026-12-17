@@ -1,0 +1,4 @@
+{
+ "_note": "Kiểu collision riêng cho từng vật (mã HO-Cap), ghi đè kiểu collision mặc định. G19_3 (cốc xanh, task 0005): vhacd_fine, sdf và convexHull đều làm cốc đổ ~86° trong 0,5 s thả ổn định; convexDecomposition (V-HACD mặc định) đứng vững (nghiêng 4°).",
+ "G19_3": "convexDecomposition"
+}
